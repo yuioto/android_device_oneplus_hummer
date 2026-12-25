@@ -1,0 +1,15 @@
+<!--
+     SPDX-FileCopyrightText: 2026 The Yukire Project
+     SPDX-License-Identifier: Apache-2.0
+
+     Base device VINTF manifest for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+     Matches stock ColorOS 17 vendor/etc/vintf/manifest_sun.xml (target-level=202404).
+     Individual AIDL HAL fragments are installed into /vendor/etc/vintf/manifest/ and
+     /odm/etc/vintf/manifest/ by their respective AOSP modules and vendor blobs.
+-->
+<manifest version="8.0" type="device" target-level="202404">
+    <hal format="aidl">
+        <name>android.hardware.gatekeeper</name>
+        <fqname>IGatekeeper/default</fqname>
+    </hal>
+</manifest>
