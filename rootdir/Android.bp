@@ -20,7 +20,7 @@ prebuilt_etc {
 prebuilt_etc {
     name: "init.hummer.rc",
     src: "etc/init.hummer.rc",
-    sub_dir: "init/hw",
+    sub_dir: "init",
     vendor: true,
 }
 

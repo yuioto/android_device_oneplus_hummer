@@ -2,23 +2,15 @@
 # SPDX-FileCopyrightText: 2026 The Yukire Project
 # SPDX-License-Identifier: Apache-2.0
 #
-# Clean-room device init for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+# Device-specific init additions for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+# Note: /vendor/etc/init/hw/init.qcom.rc (and imported init.target.rc, init.qti.kernel.rc,
+# init.qcom.usb.rc, init.oplus.display.rc) handles bootdevice symlinks and fstab.qcom mounting.
+# This file is installed to /vendor/etc/init/init.hummer.rc so init auto-loads it on boot.
 #
 
-on early-init
-    # Ensure UFS bootdevice symlink resolves early for fstab & QCOM daemons
-    wait /dev/block/platform/soc/1d84000.ufshc
-    symlink /dev/block/platform/soc/1d84000.ufshc /dev/block/bootdevice
-
-on fs
-    mount_all /vendor/etc/fstab.qcom --early
-    chown root system /mnt/vendor/persist
-    chmod 0771 /mnt/vendor/persist
-    restorecon_recursive /mnt/vendor/persist
-    mkdir /mnt/vendor/persist/data 0700 system system
-
-on late-fs
-    mount_all /vendor/etc/fstab.qcom --late
+on post-fs-data
+    # Ensure WCN7850 WLAN cold-boot calibration triggers unconditionally
+    write /sys/kernel/cnss/fs_ready 1
 
 on boot
     # Awinic RichTap LRA haptic motor
@@ -46,22 +38,30 @@ on boot
     chown system system /proc/touchpanel/double_tap_enable
     chown system system /proc/touchpanel/game_switch_enable
     chown system system /sys/kernel/oplus_display/dimlayer_hbm
+    chown system system /sys/kernel/oplus_display/dimlayer_bl_en
     chown system system /sys/kernel/oplus_display/notify_fppress
     chown system system /sys/kernel/oplus_display/aod_light_mode_set
     chown system system /sys/kernel/oplus_display/hbm
     chmod 0660 /sys/kernel/oplus_display/dimlayer_hbm
+    chmod 0660 /sys/kernel/oplus_display/dimlayer_bl_en
     chmod 0660 /sys/kernel/oplus_display/notify_fppress
     chmod 0660 /sys/kernel/oplus_display/aod_light_mode_set
     chmod 0660 /sys/kernel/oplus_display/hbm
 
+    # Sensor feedback & Consumer IR
+    chown system system /sys/devices/platform/soc/soc:sensor_fb/adsp_notify
+    chmod 0664 /sys/devices/platform/soc/soc:sensor_fb/adsp_notify
+    chown system system /dev/oplus_consumer_ir
+    chmod 0660 /dev/oplus_consumer_ir
+
     # Wi-Fi (WCN7850 / peach_v2)
     chown wifi wifi /sys/module/wlan/parameters/fwpath
 
-    # Enable MGLRU & BBR defaults consistent with 7.3 Strict GKI tuning
+on property:sys.boot_completed=1
+    # Apply MGLRU aging tuning (overrides init.target.rc default of 1)
     write /sys/kernel/mm/lru_gen/enabled 0x0003
     write /sys/kernel/mm/lru_gen/min_ttl_ms 1000
 
-on property:sys.boot_completed=1
     # Ensure schedutil is active on both Oryon CPU clusters (0-5, 6-7)
     write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
     write /sys/devices/system/cpu/cpufreq/policy6/scaling_governor schedutil

@@ -1,33 +1,210 @@
 #
+# SPDX-FileCopyrightText: 2012-2024 The Linux Foundation / Qualcomm Innovation Center, Inc.
 # SPDX-FileCopyrightText: 2026 The Yukire Project
-# SPDX-License-Identifier: Apache-2.0
+# SPDX-License-Identifier: BSD-3-Clause
 #
-# Device ueventd rules for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+# Complete vendor ueventd rules for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+# Installed as /vendor/etc/ueventd.rc.
 #
 
-# Awinic RichTap haptic driver
-/dev/awinic_haptic        0660   system     system
+# Firmware search paths (critical for ADSP, CDSP, MPSS, WCN7850, Adreno 830, Camera, Iris)
+firmware_directories /mnt/vendor/persist/copy/ /odm/etc/wifi/ /mnt/vendor/persist/ /mnt/vendor/persist/display/ /vendor/firmware_mnt/image/ /vendor/firmware/ /odm/firmware/
 
-# NXP SN220 NFC & eSE
-/dev/nq-nci               0660   nfc        nfc
-/dev/p73                  0660   secure_element secure_element
+subsystem dma_heap
+    devname uevent_devpath
+    dirname /dev/dma_heap
 
-# Optical UDFPS fingerprint sensor
-/dev/oplus_fp             0660   system     system
-/dev/goodix_fp            0660   system     system
+subsystem mem_buf_vm
+    devname uevent_devpath
+    dirname /dev/mem_buf_vm
 
-# Consumer IR blaster
-/dev/lirc0                0660   system     system
+# DIAG
+/dev/diag                 0660   system     oem_2901
+/dev/mhi_*_pipe_4         0660   system     system
 
-# Qualcomm FastRPC / DSP / GPU
-/dev/kgsl-3d0             0666   root       root
+# GPU / Memory / DMA-BUF
+/dev/genlock              0666   system     system
+/dev/kgsl                 0666   system     system
+/dev/kgsl-3d0             0666   system     system
+/dev/kgsl-2d0             0666   root       root
+/dev/kgsl-2d1             0666   root       root
+/dev/ion                  0664   system     system
+/dev/membuf               0664   system     system
+/dev/mem_buf_vm/*         0444   system     system
+/dev/dma_heap/qcom,*      0444   system     system
+/dev/hab                  0666   system     system
+/dev/gunyah               0666   root       root
+/dev/rtc0                 0660   system     system
+/dev/kmsg                 0620   root       system
+
+# WLAN / IPA / Modem / Telephony
+/dev/wlan                 0660   wifi       wifi
+/dev/wcnss_wlan           0660   system     system
+/dev/wcnss_ctrl           0660   system     system
+/dev/ipa                  0660   radio      radio
+/dev/ipa_events           0660   radio      radio
+/dev/wwan_ioctl           0660   radio      radio
+/dev/ipa_lnx_stats_ioctl  0640   radio      radio
+/dev/ipaNatTable          0660   radio      radio
+/dev/ipa_odl_ctl          0660   radio      radio
+/dev/ipa_adpl             0660   system     oem_2905
+/dev/rmnet_ctrl           0660   usb        usb
+/dev/dpl_ctrl             0660   usb        usb
+/dev/rmnet_mux_ctrl       0640   radio      radio
+/dev/qmc_dma              0660   radio      radio
+/dev/qmc_cma              0660   radio      radio
+/dev/smd0                 0660   system     system
+/dev/smd4                 0660   system     system
+/dev/smd5                 0660   system     system
+/dev/smd6                 0660   system     system
+/dev/smd7                 0660   bluetooth  bluetooth
+/dev/smd11                0660   radio      radio
+/dev/smd_cxm_qmi          0640   radio      radio
+/dev/smdcntl*             0640   radio      radio
+/dev/smdcnt_rev*          0640   radio      radio
+/dev/smuxctl32            0640   radio      radio
+/dev/sdioctl*             0640   radio      radio
+/dev/mhi_*_pipe_14        0640   radio      radio
+/dev/mhi_*_pipe_16        0640   radio      radio
+/dev/mhi_*_pipe_32        0640   radio      radio
+/dev/at_usb0              0640   radio      radio
+/dev/at_mdm0              0640   radio      radio
+/dev/ims_dc_sub1          0640   radio      radio
+/dev/ims_dc_sub2          0640   radio      radio
+/dev/mdm                  0660   system     radio
+/dev/ccid_bridge          0660   system     system
+/dev/system_health_monitor 0644  radio      system
+/sys/devices/virtual/smdpkt/smdcntl* open_timeout 0664 radio radio
+/sys/devices/platform/soc/1c00000.qcom,pcie/pci0000:00/0000:00:00.0/0000:01:00.0/net/wlan*/queues/rx-* rps_cpus 0660 system system
+
+# UFS RPMB BSG & GPT LUN4 & FRP block devices
+/dev/0:0:0:49476          0600   system     system
+/dev/0:0:0:4              0600   system     root
+/dev/block/platform/soc/1d84000.ufshc/by-name/frp 0600 system system
+
+# Bluetooth
+/dev/smd2                 0660   bluetooth  bluetooth
+/dev/smd3                 0660   bluetooth  bluetooth
+/dev/btpower              0660   bluetooth  system
+/dev/btfmslim             0660   bluetooth  system
+/dev/btfmswr              0660   bluetooth  system
+/dev/bt_cp_ctrl           0660   bluetooth  system
+/dev/btfmcodec_dev        0660   bluetooth  system
+/dev/rfcomm0              0660   bluetooth  bluetooth
+/dev/ttyHS1               0660   bluetooth  bluetooth
+/dev/pta                  0660   system     system
+
+# Camera / Video / Synx / Display
+/dev/video*               0660   system     camera
+/dev/cvp*                 0660   system     camera
+/dev/media*               0660   system     camera
+/dev/v4l-subdev*          0660   system     camera
+/dev/synx_device          0660   root       camera
+/dev/ubwcp                0660   root       camera
+/dev/camera_extension_monitor 0660 cameraserver camera
+/dev/gemini0              0660   system     camera
+/dev/jpeg*                0660   system     camera
+/dev/msm_camera/*         0660   system     camera
+/dev/mdss_rotator         0664   system     system
+/dev/spec_sync            0660   system     system
+/dev/oplus_display        0660   system     system
+/sys/devices/platform/soc/ae00000.qcom,mdss_mdp power/control 0664 system graphics
+/sys/devices/virtual/hdcp/msm_hdcp min_level_change 0664 system graphics
+
+# Security / QSEE / SMC / SPU / FastRPC / DSP / RemoteProc / SSR
+/dev/qseecom              0660   system     drmrpc
+/dev/qce                  0660   system     drmrpc
+/dev/smcinvoke            0660   system     drmrpc
+/dev/qsee_ipc_irq_spss    0660   system     drmrpc
+/dev/qti-smmu-proxy       0660   system     system
+/dev/seemplog             0660   system     system
+/dev/pft                  0660   system     drmrpc
+/dev/spcom                0660   system     system
+/dev/spss_utils           0660   system     system
+/dev/sp_kernel            0660   system     system
+/dev/sp_nvm               0660   system     system
+/dev/sp_ssr               0660   system     system
+/dev/sp_keymaster         0660   system     system
+/dev/sp_keymaster_ssr     0660   system     system
+/dev/sec_nvm_*            0660   system     system
+/dev/cryptoapp            0660   system     system
+/dev/spdaemon_ssr         0660   system     system
+/dev/spu_hal_ssr          0660   system     system
+/dev/iuicc*               0660   system     system
+/dev/adsprpc-smd          0664   system     system
 /dev/fastrpc-adsp         0664   system     system
 /dev/fastrpc-cdsp         0664   system     system
 /dev/fastrpc-sdsp         0664   system     system
-/dev/fastrpc-adsp-secure  0660   system     system
-/dev/fastrpc-cdsp-secure  0660   system     system
+/dev/adsprpc-smd-secure   0644   system     system
+/dev/fastrpc-adsp-secure  0644   system     system
+/dev/fastrpc-cdsp-secure  0644   system     system
+/dev/fastrpc-sdsp-secure  0644   system     system
+/dev/sdsprpc-smd          0660   system     system
+/dev/subsys_*             0640   system     system
+/dev/remoteproc*          0640   system     system
+/dev/ramdump*             0640   system     system
+/sys/class/remoteproc/remoteproc* state 0660 root system
+/sys/class/devcoredump/devcd* data 0600 system system
 
-# Qualcomm SSR / QRTR / IPA / Wi-Fi
-/dev/ipa                  0660   radio      radio
-/dev/wwan_ioctl           0660   radio      radio
-/dev/wlan                 0660   wifi       wifi
+# QDSS
+/dev/byte-cntr            0660   system     oem_2902
+/dev/byte-cntr1           0660   system     oem_2902
+/dev/mhi_qdss             0660   system     oem_2902
+/sys/class/qdss_bridge/mhi_qdss mode 0660 system oem_2902
+
+# Audio
+/dev/wcd_dsp0_control     0660   system     audio
+/dev/wcd-dsp-glink        0660   system     audio
+/dev/audio_slimslave      0660   system     audio
+/dev/msm_audio_cal        0660   system     audio
+/dev/msm_hweffects        0660   system     audio
+/dev/msm_audio_ion_cma    0660   system     audio
+/dev/msm_audio_ion        0660   system     audio
+/dev/msm_adsp_sleepmon    0660   system     audio
+/dev/avtimer              0660   system     audio
+
+# Sensors / IIO / Battery / Gauge
+/dev/sensors              0660   system     system
+/dev/iio:device*          0664   system     system
+/dev/qg                   0660   system     system
+/dev/qg_battery           0660   system     system
+/dev/battery_data         0660   system     system
+/dev/vm_bms               0660   system     system
+/dev/hidraw*              0660   system     system
+/dev/uio0                 0660   system     system
+/dev/uio1                 0660   system     system
+/dev/uio2                 0660   system     system
+
+# NFC (NXP SN220) & eSE
+/dev/nq-nci               0660   nfc        nfc
+/dev/nfc-nci              0660   nfc        nfc
+/dev/p73                  0660   secure_element secure_element
+
+# OPLUS Haptics, Optical UDFPS Fingerprint, Consumer IR
+/dev/awinic_haptic        0660   system     system
+/dev/oplus_fp             0660   system     system
+/dev/goodix_fp            0660   system     system
+/dev/qbt*                 0660   system     system
+/dev/lirc0                0660   system     system
+/dev/oplus_consumer_ir    0660   system     system
+
+# USB Type-C / Role Switch / Autosuspend
+/sys/class/dual_role_usb/* data_role 0660 system system
+/sys/class/dual_role_usb/* power_role 0660 system system
+/sys/class/dual_role_usb/* mode 0660 system system
+/sys/class/typec/port0 data_role 0660 system usb
+/sys/class/typec/port0 power_role 0660 system usb
+/sys/class/typec/port0 port_type 0660 system usb
+/sys/class/typec/port0-partner accessory_mode 0440 system usb
+/sys/bus/platform/devices/a600000.ssusb dynamic_disable 0220 root usb
+/sys/bus/platform/devices/a600000.ssusb mode 0660 system usb
+/sys/bus/usb/devices/* power/autosuspend 0660 system usb
+/sys/bus/usb/devices/* power/autosuspend_delay_ms 0660 system usb
+/sys/bus/usb/devices/* power/control 0660 system usb
+/sys/bus/usb/devices/* power/wakeup 0660 system usb
+/sys/bus/usb/devices/usb* authorized 0660 system usb
+
+# KGSL & Memory Offline
+/sys/class/kgsl/kgsl-3d0 perfcounter 0660 root shell
+/sys/devices/system/memory/memory* state 0660 system system
+/sys/kernel/qts/primary/trusted_touch* 0660 system system
