@@ -1,0 +1,9 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy genfs_contexts for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+#
+
+# Alert Slider (AK09970 tri-state Hall sensor)
+genfscon proc /tristatekey/tri_state            u:object_r:proc_tristatekey:s0

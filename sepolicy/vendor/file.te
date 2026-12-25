@@ -1,0 +1,10 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy type definitions for OnePlus Ace 5 Pro (PKR110 / hummer)
+#
+
+type proc_tristatekey, fs_type, proc_type;
+type vibrator_device, dev_type;
+type fingerprint_device, dev_type;

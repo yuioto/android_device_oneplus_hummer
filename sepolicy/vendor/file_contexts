@@ -1,0 +1,21 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy file_contexts for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+#
+
+# Awinic RichTap LRA haptic device
+/dev/awinic_haptic                                              u:object_r:vibrator_device:s0
+
+# Optical UDFPS fingerprint devices
+/dev/oplus_fp                                                   u:object_r:fingerprint_device:s0
+/dev/goodix_fp                                                  u:object_r:fingerprint_device:s0
+
+# OPLUS reserve partition mount point
+/mnt/vendor/oplusreserve(/.*)?                                  u:object_r:mnt_vendor_file:s0
+
+# OPLUS ODM hardware HAL binaries
+/odm/bin/hw/vendor\.oplus\.hardware\.vibrator-service           u:object_r:hal_vibrator_default_exec:s0
+/odm/bin/hw/vendor\.oplus\.hardware\.biometrics\.fingerprint.*  u:object_r:hal_fingerprint_default_exec:s0
+/odm/bin/hw/android\.hardware\.ir-service                       u:object_r:hal_ir_default_exec:s0
