@@ -1,0 +1,67 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Clean-room device init for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+#
+
+on early-init
+    # Ensure UFS bootdevice symlink resolves early for fstab & QCOM daemons
+    wait /dev/block/platform/soc/1d84000.ufshc
+    symlink /dev/block/platform/soc/1d84000.ufshc /dev/block/bootdevice
+
+on fs
+    mount_all /vendor/etc/fstab.qcom --early
+    chown root system /mnt/vendor/persist
+    chmod 0771 /mnt/vendor/persist
+    restorecon_recursive /mnt/vendor/persist
+    mkdir /mnt/vendor/persist/data 0700 system system
+
+on late-fs
+    mount_all /vendor/etc/fstab.qcom --late
+
+on boot
+    # Awinic RichTap LRA haptic motor
+    chown system system /dev/awinic_haptic
+    chmod 0660 /dev/awinic_haptic
+    chown system system /sys/class/leds/vibrator/activate
+    chown system system /sys/class/leds/vibrator/brightness
+    chown system system /sys/class/leds/vibrator/duration
+    chown system system /sys/class/leds/vibrator/state
+    chown system system /sys/class/leds/vibrator/f0
+    chown system system /sys/class/leds/vibrator/cali
+    chown system system /sys/class/leds/vibrator/vmax
+    chown system system /sys/class/leds/vibrator/index
+    chown system system /sys/class/leds/vibrator/loop
+    chown system system /sys/class/leds/vibrator/lra_resistance
+    chown system system /sys/class/leds/vibrator/rtp
+    chown system system /sys/class/leds/vibrator/seq
+    chown system system /sys/class/leds/vibrator/osc_cali
+
+    # Alert Slider (AK09970 tri-state Hall sensor)
+    chown system system /proc/tristatekey/tri_state
+    chmod 0644 /proc/tristatekey/tri_state
+
+    # Touchpanel & optical UDFPS display feature nodes
+    chown system system /proc/touchpanel/double_tap_enable
+    chown system system /proc/touchpanel/game_switch_enable
+    chown system system /sys/kernel/oplus_display/dimlayer_hbm
+    chown system system /sys/kernel/oplus_display/notify_fppress
+    chown system system /sys/kernel/oplus_display/aod_light_mode_set
+    chown system system /sys/kernel/oplus_display/hbm
+    chmod 0660 /sys/kernel/oplus_display/dimlayer_hbm
+    chmod 0660 /sys/kernel/oplus_display/notify_fppress
+    chmod 0660 /sys/kernel/oplus_display/aod_light_mode_set
+    chmod 0660 /sys/kernel/oplus_display/hbm
+
+    # Wi-Fi (WCN7850 / peach_v2)
+    chown wifi wifi /sys/module/wlan/parameters/fwpath
+
+    # Enable MGLRU & BBR defaults consistent with 7.3 Strict GKI tuning
+    write /sys/kernel/mm/lru_gen/enabled 0x0003
+    write /sys/kernel/mm/lru_gen/min_ttl_ms 1000
+
+on property:sys.boot_completed=1
+    # Ensure schedutil is active on both Oryon CPU clusters (0-5, 6-7)
+    write /sys/devices/system/cpu/cpufreq/policy0/scaling_governor schedutil
+    write /sys/devices/system/cpu/cpufreq/policy6/scaling_governor schedutil

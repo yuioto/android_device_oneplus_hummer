@@ -1,0 +1,32 @@
+//
+// SPDX-FileCopyrightText: 2026 The Yukire Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+prebuilt_etc {
+    name: "fstab.qcom",
+    src: "etc/fstab.qcom",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "fstab.qcom.ramdisk",
+    filename: "fstab.qcom",
+    src: "etc/fstab.qcom",
+    vendor_ramdisk: true,
+    relative_install_path: "first_stage_ramdisk",
+}
+
+prebuilt_etc {
+    name: "init.hummer.rc",
+    src: "etc/init.hummer.rc",
+    sub_dir: "init/hw",
+    vendor: true,
+}
+
+prebuilt_etc {
+    name: "ueventd.hummer.rc",
+    filename: "ueventd.rc",
+    src: "etc/ueventd.hummer.rc",
+    vendor: true,
+}

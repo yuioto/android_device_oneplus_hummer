@@ -1,0 +1,33 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Device ueventd rules for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
+#
+
+# Awinic RichTap haptic driver
+/dev/awinic_haptic        0660   system     system
+
+# NXP SN220 NFC & eSE
+/dev/nq-nci               0660   nfc        nfc
+/dev/p73                  0660   secure_element secure_element
+
+# Optical UDFPS fingerprint sensor
+/dev/oplus_fp             0660   system     system
+/dev/goodix_fp            0660   system     system
+
+# Consumer IR blaster
+/dev/lirc0                0660   system     system
+
+# Qualcomm FastRPC / DSP / GPU
+/dev/kgsl-3d0             0666   root       root
+/dev/fastrpc-adsp         0664   system     system
+/dev/fastrpc-cdsp         0664   system     system
+/dev/fastrpc-sdsp         0664   system     system
+/dev/fastrpc-adsp-secure  0660   system     system
+/dev/fastrpc-cdsp-secure  0660   system     system
+
+# Qualcomm SSR / QRTR / IPA / Wi-Fi
+/dev/ipa                  0660   radio      radio
+/dev/wwan_ioctl           0660   radio      radio
+/dev/wlan                 0660   wifi       wifi

@@ -1,0 +1,10 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Alert Slider (AK09970 tri-state Hall sensor) keylayout for OnePlus Ace 5 Pro (PKR110)
+#
+
+key 601   F3
+key 602   F4
+key 603   F5
