@@ -1,0 +1,48 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# A/B firmware images bundled into OTA packages via tools/extract-utils
+# (generates vendor/oneplus/hummer/radio/*, SHA-1 checked add-radio-file rules,
+# and AB_OTA_PARTITIONS entries automatically).
+#
+# Baseline firmware: ColorOS 17 PKR110_17.0.0.101(CN01)
+#
+# NOTE on abl.img:
+#   Stock ColorOS 17 abl.img removes project 24811 from the hardware fastboot
+#   allowlist. Keep abl.img omitted here (or explicitly supply a fastboot-enabled
+#   abl.img if desired) so OTA updates never disable hardware bootloader access.
+#   Per-device calibration partitions (e.g. ocdt) are never included.
+#
+
+# abl.img;AB
+aop.img;AB
+aop_config.img;AB
+bluetooth.img;AB
+cpucp.img;AB
+cpucp_dtb.img;AB
+devcfg.img;AB
+dsp.img;AB
+engineering_cdt.img;AB
+featenabler.img;AB
+hyp.img;AB
+imagefv.img;AB
+keymaster.img;AB
+modem.img;AB
+oplus_sec.img;AB
+oplusstanvbk.img;AB
+pdp.img;AB
+pdp_cdb.img;AB
+pvmfw.img;AB
+qupfw.img;AB
+shrm.img;AB
+soccp_dcd.img;AB
+soccp_debug.img;AB
+splash.img;AB
+spuservice.img;AB
+tz.img;AB
+uefi.img;AB
+uefisecapp.img;AB
+xbl.img;AB
+xbl_config.img;AB
+xbl_ramdump.img;AB
