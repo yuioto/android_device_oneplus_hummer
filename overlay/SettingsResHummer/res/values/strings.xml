@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The Yukire Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <!-- About YAAP: Device Maintainer & Kernel Developer -->
+    <string name="maintainer_name" translatable="false">yuioto</string>
+    <string name="maintainer_telegram" translatable="false">https://github.com/yuioto</string>
+    <string name="kernel_name" translatable="false">yuioto</string>
+    <string name="kernel_telegram" translatable="false">https://github.com/yuioto/kernel_oneplus_sm8750-modules</string>
+</resources>
