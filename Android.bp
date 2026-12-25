@@ -1,0 +1,16 @@
+//
+// SPDX-FileCopyrightText: 2026 The Yukire Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+soong_namespace {
+    imports: [
+        "hardware/qcom-caf/bootctrl",
+        "hardware/qcom-caf/thermal",
+        "hardware/qcom-caf/wlan",
+        "hardware/qcom-caf/wlan/qcwcn",
+        "vendor/qcom/opensource/dataservices",
+        "vendor/qcom/opensource/power",
+        "vendor/qcom/opensource/usb",
+    ],
+}
