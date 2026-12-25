@@ -174,6 +174,7 @@ BOARD_AVB_DTBO_ROLLBACK_INDEX_LOCATION := 5
 TARGET_SCREEN_DENSITY := 560
 TARGET_USES_VULKAN := true
 BOARD_USES_ADRENO := true
+TARGET_SURFACEFLINGER_UDFPS_LIB := //device/oneplus/hummer:libudfps_extension.hummer
 
 # Wi-Fi (Qualcomm WCN7850 / peach_v2)
 BOARD_WLAN_DEVICE := qcwcn

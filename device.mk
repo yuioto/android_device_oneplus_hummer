@@ -42,7 +42,9 @@ PRODUCT_SOONG_NAMESPACES += \
 
 ifneq ($(wildcard hardware/oneplus),)
 PRODUCT_SOONG_NAMESPACES += hardware/oneplus
-PRODUCT_PACKAGES += KeyHandler
+PRODUCT_PACKAGES += \
+    KeyHandler \
+    tri-state-key-calibrate
 endif
 
 # Screen density (1264x2780 6.78" BOE X2 OLED, stock ro.sf.lcd_density=560)

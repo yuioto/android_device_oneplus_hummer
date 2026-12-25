@@ -182,6 +182,7 @@ subsystem mem_buf_vm
 
 # OPLUS Haptics, Optical UDFPS Fingerprint, Consumer IR
 /dev/awinic_haptic        0660   system     system
+/dev/fingerprint_dev      0660   system     system
 /dev/oplus_fp             0660   system     system
 /dev/goodix_fp            0660   system     system
 /dev/qbt*                 0660   system     system

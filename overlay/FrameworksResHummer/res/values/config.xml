@@ -99,12 +99,4 @@
     <bool name="config_showNavigationBar">true</bool>
     <bool name="config_useDevInputEventForAudioJack">true</bool>
     <bool name="config_enableAutoPowerModes">true</bool>
-
-    <!-- Alert Slider key handler (yaap/hardware_oneplus) -->
-    <string-array name="config_deviceKeyHandlerLibs" translatable="false">
-        <item>/system_ext/priv-app/KeyHandler/KeyHandler.apk</item>
-    </string-array>
-    <string-array name="config_deviceKeyHandlerClasses" translatable="false">
-        <item>org.lineageos.settings.device.KeyHandler</item>
-    </string-array>
 </resources>
