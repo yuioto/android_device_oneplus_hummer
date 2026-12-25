@@ -1,0 +1,14 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+type oplus_subsys_daemon, domain;
+type oplus_subsys_daemon_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(oplus_subsys_daemon)
+binder_use(oplus_subsys_daemon)
+add_service(oplus_subsys_daemon, hal_oplus_subsys_service)
+
+allow oplus_subsys_daemon self:socket create_socket_perms_no_ioctl;
+allow oplus_subsys_daemon self:qipcrtr_socket create_socket_perms_no_ioctl;

@@ -1,0 +1,14 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+allow vendor_init proc_tristatekey:file setattr;
+allow vendor_init proc_touchpanel:file setattr;
+allow vendor_init sysfs_oplus_display:file setattr;
+allow vendor_init vendor_fingerprint_data_file:dir create_dir_perms;
+allow vendor_init vendor_oplus_persist_file:dir create_dir_perms;
+set_prop(vendor_init, vendor_oplus_fingerprint_prop)
+set_prop(vendor_init, vendor_oplus_display_prop)
+set_prop(vendor_init, vendor_oplus_sensor_prop)
+set_prop(vendor_init, vendor_oplus_charger_prop)

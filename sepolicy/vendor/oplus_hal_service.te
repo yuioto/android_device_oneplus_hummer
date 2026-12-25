@@ -1,0 +1,25 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+type oplus_hal_service, domain;
+type oplus_hal_service_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(oplus_hal_service)
+binder_use(oplus_hal_service)
+add_service(oplus_hal_service, hal_oplus_aidl_service)
+
+allow oplus_hal_service oplus_display_device:chr_file rw_file_perms;
+allow oplus_hal_service sysfs_oplus_display:dir r_dir_perms;
+allow oplus_hal_service sysfs_oplus_display:file rw_file_perms;
+allow oplus_hal_service proc_touchpanel:dir r_dir_perms;
+allow oplus_hal_service proc_touchpanel:file rw_file_perms;
+allow oplus_hal_service proc_devinfo:dir r_dir_perms;
+allow oplus_hal_service proc_devinfo:file r_file_perms;
+allow oplus_hal_service tee_device:chr_file rw_file_perms;
+allow oplus_hal_service mnt_vendor_file:dir search;
+allow oplus_hal_service vendor_oplus_persist_file:dir r_dir_perms;
+allow oplus_hal_service vendor_oplus_persist_file:file r_file_perms;
+get_prop(oplus_hal_service, vendor_oplus_display_prop)
+get_prop(oplus_hal_service, vendor_oplus_sensor_prop)

@@ -1,0 +1,6 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+allow hal_ir_default oplus_ir_device:chr_file rw_file_perms;

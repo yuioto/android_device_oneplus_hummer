@@ -1,0 +1,46 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy service_contexts for OPLUS ODM AIDL HALs (PKR110 / hummer)
+#
+
+vendor.oplus.hardware.biometrics.fingerprintpay.IFingerprintPay/default        u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.binaural_record.IBinauralRecordProviderFactory/default   u:object_r:hal_audio_service:s0
+vendor.oplus.hardware.camera_rfi.ICameraRfiService/default                     u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.cammidasservice.IMIDASService/default                    u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.charger.ICharger/default                                 u:object_r:hal_oplus_charger_service:s0
+vendor.oplus.hardware.communicationcenter.IDmtpService/default                 u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.cryptoeng.ICryptoeng/default                             u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.cwb.ICwbService/default                                  u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.display.MixLut3D.IMixLut3D/default                       u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.displaycolorfeature.IDisplayColorFeature/default         u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.displaypanelfeature.IDisplayPanelFeature/default         u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.eid.IEidDevice/default                                   u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.fido.fido2ca.IFidoDaemon/default                         u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.fido.fidoca.IFidoDaemon/default                          u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.gameopt.IGameOptHalService/default                       u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.handlefactory.IHandleFactory/default                     u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.keymint.IKeymintExt/strongbox                            u:object_r:hal_oplus_keymint_ext_service:s0
+vendor.oplus.hardware.location.ILocationAidl/default                           u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.misc.IOplusMisc/default                                  u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.nfc.INfcAidl/default                                     u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.nfcExtns.INfcExtns/default                               u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.olc2.IOplusLogCore/default                               u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.oplusSensor.IOplusSensor/default                         u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.performance.IPerformance/default                         u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.power.powermonitor.IPowerMonitor/default                 u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.radio.IRadioStable/OplusRadio0                           u:object_r:hal_oplus_subsys_service:s0
+vendor.oplus.hardware.radio.IRadioStable/OplusRadio1                           u:object_r:hal_oplus_subsys_service:s0
+vendor.oplus.hardware.riskdetect.IRiskDetect/default                           u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.rpmh.IRpmh/default                                       u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.secure_element.ISecureElement/default                    u:object_r:hal_oplus_se_ext_service:s0
+vendor.oplus.hardware.subsys_interface.subsys.ISubsys/default                  u:object_r:hal_oplus_subsys_service:s0
+vendor.oplus.hardware.subsys_interface.subsys_radio.ISubsysRadio/slot1         u:object_r:hal_oplus_subsys_service:s0
+vendor.oplus.hardware.subsys_interface.subsys_radio.ISubsysRadio/slot2         u:object_r:hal_oplus_subsys_service:s0
+vendor.oplus.hardware.touch.IOplusTouch/default                                u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.transfer.ITransfer/default                               u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.transmessage.ITransMessage/default                       u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.urcc.IUrcc/default                                       u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.weaver.IWeaverExt/default                                u:object_r:hal_oplus_weaver_ext_service:s0
+vendor.oplus.hardware.wifi.IOplusWifiService/default                           u:object_r:hal_oplus_aidl_service:s0

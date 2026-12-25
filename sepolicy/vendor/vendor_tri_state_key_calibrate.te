@@ -1,0 +1,17 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+type vendor_tri_state_key_calibrate, domain;
+type vendor_tri_state_key_calibrate_exec, exec_type, vendor_file_type, file_type;
+
+init_daemon_domain(vendor_tri_state_key_calibrate)
+
+allow vendor_tri_state_key_calibrate vendor_shell_exec:file rx_file_perms;
+allow vendor_tri_state_key_calibrate vendor_toolbox_exec:file rx_file_perms;
+allow vendor_tri_state_key_calibrate mnt_vendor_file:dir search;
+allow vendor_tri_state_key_calibrate vendor_oplus_persist_file:dir r_dir_perms;
+allow vendor_tri_state_key_calibrate vendor_oplus_persist_file:file r_file_perms;
+allow vendor_tri_state_key_calibrate sysfs_tri_state_key:dir r_dir_perms;
+allow vendor_tri_state_key_calibrate sysfs_tri_state_key:file rw_file_perms;

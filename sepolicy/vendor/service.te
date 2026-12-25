@@ -1,0 +1,14 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy AIDL service types for OnePlus Ace 5 Pro (PKR110 / hummer)
+# Each domain that calls add_service() owns a dedicated service type.
+#
+
+type hal_oplus_aidl_service, service_manager_type, hal_service_type;
+type hal_oplus_charger_service, service_manager_type, hal_service_type;
+type hal_oplus_subsys_service, service_manager_type, hal_service_type;
+type hal_oplus_keymint_ext_service, service_manager_type, hal_service_type;
+type hal_oplus_weaver_ext_service, service_manager_type, hal_service_type;
+type hal_oplus_se_ext_service, service_manager_type, hal_service_type;

@@ -1,0 +1,20 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy property_contexts for OnePlus Ace 5 Pro (PKR110 / hummer)
+#
+
+persist.vendor.fingerprint.                                     u:object_r:vendor_oplus_fingerprint_prop:s0
+vendor.oplus.biometrics.fingerprint.                            u:object_r:vendor_oplus_fingerprint_prop:s0
+
+ro.vendor.oplus.display.                                        u:object_r:vendor_oplus_display_prop:s0
+ro.vendor.oplus.dolby_vision_dpu                                u:object_r:vendor_oplus_display_prop:s0
+ro.vendor.oplus.hdr.uniform                                     u:object_r:vendor_oplus_display_prop:s0
+vendor.oplus.display.                                           u:object_r:vendor_oplus_display_prop:s0
+vendor.manualbrightness_ltm_disable                             u:object_r:vendor_oplus_display_prop:s0
+
+ro.vendor.oplus.sensor.                                         u:object_r:vendor_oplus_sensor_prop:s0
+
+vendor.oplus.hightemp.                                          u:object_r:vendor_oplus_charger_prop:s0
+vendor.oplus.soccp_logger                                       u:object_r:vendor_oplus_charger_prop:s0

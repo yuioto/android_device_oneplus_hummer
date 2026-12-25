@@ -1,0 +1,19 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# NXP SN220 NFC + StrongBox + Weaver + eSE extensions
+allow hal_keymint_default secure_element_device:chr_file rw_file_perms;
+allow hal_keymint_default nfc_device:chr_file rw_file_perms;
+add_service(hal_keymint_default, hal_oplus_keymint_ext_service)
+
+allow hal_weaver_default secure_element_device:chr_file rw_file_perms;
+allow hal_weaver_default nfc_device:chr_file rw_file_perms;
+add_service(hal_weaver_default, hal_oplus_weaver_ext_service)
+
+allow hal_secure_element_default secure_element_device:chr_file rw_file_perms;
+allow hal_secure_element_default nfc_device:chr_file rw_file_perms;
+add_service(hal_secure_element_default, hal_oplus_se_ext_service)
+
+allow hal_nfc_default secure_element_device:chr_file rw_file_perms;

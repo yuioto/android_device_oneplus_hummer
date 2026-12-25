@@ -6,4 +6,12 @@
 #
 
 # Alert Slider (AK09970 tri-state Hall sensor)
-genfscon proc /tristatekey/tri_state            u:object_r:proc_tristatekey:s0
+genfscon proc /tristatekey                                      u:object_r:proc_tristatekey:s0
+genfscon sysfs /devices/platform/soc/soc:tri_state_key          u:object_r:sysfs_tri_state_key:s0
+
+# Touchpanel & device info procfs
+genfscon proc /touchpanel                                       u:object_r:proc_touchpanel:s0
+genfscon proc /devinfo                                          u:object_r:proc_devinfo:s0
+
+# OPLUS display & optical UDFPS LHBM/HBM sysfs
+genfscon sysfs /kernel/oplus_display                            u:object_r:sysfs_oplus_display:s0

@@ -1,0 +1,11 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Vendor SEPolicy device node types for OnePlus Ace 5 Pro (PKR110 / hummer)
+#
+
+type vibrator_device, dev_type;
+type fingerprint_device, dev_type;
+type oplus_ir_device, dev_type;
+type oplus_display_device, dev_type;
