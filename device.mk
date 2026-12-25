@@ -25,6 +25,9 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/emulated_storage.mk)
 # Generic updatable apex & mainline
 $(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 
+# Dalvik heap configuration (12-16 GB RAM flagship)
+$(call inherit-product, frameworks/native/build/phone-xhdpi-6144-dalvik-heap.mk)
+
 # Qualcomm common RFS symlinks, vendor linker config & CLO telephony extensions
 $(call inherit-product, hardware/qcom-caf/common/common.mk)
 
@@ -191,45 +194,6 @@ PRODUCT_COPY_FILES += \
     frameworks/native/data/etc/android.software.verified_boot.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.verified_boot.xml \
     frameworks/native/data/etc/android.software.vulkan.deqp.level-2024-03-01.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/android.software.vulkan.deqp.level.xml \
     frameworks/native/data/etc/handheld_core_hardware.xml:$(TARGET_COPY_OUT_VENDOR)/etc/permissions/handheld_core_hardware.xml
-
-# Vendor & System properties (grounded in stock ColorOS 17 PKR110 vendor/odm/my_product props)
-PRODUCT_VENDOR_PROPERTIES += \
-    ro.soc.manufacturer=QTI \
-    ro.soc.model=SM8750 \
-    ro.hardware.egl=adreno \
-    ro.hardware.vulkan=adreno \
-    ro.opengles.version=196610 \
-    ro.sf.lcd_density=560 \
-    ro.surface_flinger.has_HDR_display=true \
-    ro.surface_flinger.has_wide_color_display=true \
-    ro.surface_flinger.use_color_management=true \
-    ro.surface_flinger.wcg_composition_dataspace=143261696 \
-    ro.surface_flinger.protected_contents=true \
-    ro.surface_flinger.force_hwc_copy_for_virtual_displays=true \
-    ro.surface_flinger.max_frame_buffer_acquired_buffers=3 \
-    ro.surface_flinger.max_virtual_display_dimension=4096 \
-    ro.surface_flinger.clear_slots_with_set_layer_buffer=false \
-    ro.surface_flinger.use_content_detection_for_refresh_rate=false \
-    ro.surface_flinger.set_touch_timer_ms=0 \
-    media.c2.hal.selection=aidl \
-    debug.stagefright.ccodec=4 \
-    debug.stagefright.c2inputsurface=-1 \
-    debug.c2.use_dmabufheaps=1 \
-    vendor.audio.c2.preferred=true \
-    ro.mediaserver.64b.enable=true \
-    wifi.aware.interface=wifi-aware0 \
-    ro.crypto.metadata_init_delete_all_keys.enabled=true \
-    ro.hardware.keystore_desede=true \
-    ro.vendor.bluetooth.btconfigstore=false \
-    ro.bluetooth.finder.supported=true \
-    bluetooth.profile.bap.broadcast.assist.enabled=true \
-    bluetooth.profile.bap.broadcast.source.enabled=true \
-    bluetooth.profile.bap.unicast.client.enabled=true \
-    bluetooth.profile.vcp.controller.enabled=true \
-    bluetooth.profile.csip.set_coordinator.enabled=true \
-    bluetooth.profile.mcp.server.enabled=true \
-    bluetooth.profile.ccp.server.enabled=true \
-    persist.vendor.bluetooth.leaudio_mode=ums-cg
 
 # Inherit proprietary vendor blobs (generated via extract-files.py from stock ColorOS 17 OTA)
 $(call inherit-product-if-exists, vendor/oneplus/hummer/hummer-vendor.mk)

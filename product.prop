@@ -1,0 +1,13 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Product properties for OnePlus Ace 5 Pro (PKR110 / hummer)
+#
+
+ro.product.marketname=OnePlus Ace 5 Pro
+ro.config.vc_call_vol_steps=9
+ro.audio.spatializer_enabled=true
+persist.bluetooth.a2dp_aac_abr.enable=true
+persist.bluetooth.spatial_audio_support=true
+ro.com.google.clientidbase=android-oneplus
