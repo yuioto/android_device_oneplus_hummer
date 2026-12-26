@@ -8,6 +8,9 @@
 # Baseline firmware: ColorOS 17 PKR110_17.0.0.101(CN01)
 #
 
+import re
+from pathlib import Path
+
 from extract_utils.fixups_blob import (
     blob_fixup,
     blob_fixups_user_type,
@@ -50,7 +53,35 @@ lib_fixups: lib_fixups_user_type = {
     ): lib_fixup_keep,
 }
 
+
+def use_android_zram(ctx, file, file_path, *args, **kwargs):
+    # Keep vendor VM and storage tuning. Only mmd_setup may initialize zram0.
+    path = Path(file_path)
+    text = path.read_text()
+    prefix, marker, body = text.partition('function configure_memory_parameters() {')
+    if not marker:
+        raise ValueError('missing Qualcomm memory setup')
+    replacement = '\t# mmd_setup owns zram0\n\techo 0 > /proc/sys/vm/page-cluster'
+    fixed, count = re.subn(
+        r'(?ms)^#ifdef OPLUS_FEATURE_ZRAM_OPT\n.*?^#endif /\*OPLUS_FEATURE_ZRAM_OPT\*/$',
+        replacement, body,
+    )
+    if count > 1 or fixed.count(replacement) != 1 or re.search(
+        r'(?m)^[ \t]*(?:oplus_)?configure_(?:zram_parameters|hybridswap)\b', fixed
+    ):
+        raise ValueError('review vendor zram initialization before building')
+    if count:
+        path.write_text(prefix + marker + fixed)
+
+
 blob_fixups: blob_fixups_user_type = {
+    'vendor/bin/init.kernel.post_boot-memory.sh': blob_fixup().call(use_android_zram),
+    # Do not trigger the debug powersave fallback when cpufreq is still probing.
+    'vendor/bin/init.kernel.post_boot-sun.sh': blob_fixup()
+        .regex_replace(
+            r'(?m)^([ \t]+)fallback_setting[ \t]*$',
+            r'\1: # Keep the current governor on unknown topologies',
+        ),
     'odm/lib64/libsensorbridge.so': blob_fixup()
         .replace_needed(
             'android.hardware.sensors-V2-ndk.so',

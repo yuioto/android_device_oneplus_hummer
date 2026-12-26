@@ -27,6 +27,14 @@ $(call inherit-product, $(SRC_TARGET_DIR)/product/updatable_apex.mk)
 # Dalvik heap configuration (12-16 GB RAM flagship)
 $(call inherit-product, frameworks/native/build/phone-xhdpi-6144-dalvik-heap.mk)
 
+# Use the Android 17 memory daemon with the stock 4 GiB LZ4 policy.
+PRODUCT_SYSTEM_PROPERTIES += \
+    mmd.zram.enabled=true \
+    mmd.zram.size=4294967296 \
+    mmd.zram.comp_algorithm=lz4 \
+    mmd.zram.device_priority=32758 \
+    mmd.zram.writeback.enabled=false
+
 # Qualcomm common RFS symlinks, vendor linker config & CLO telephony extensions
 $(call inherit-product, hardware/qcom-caf/common/common.mk)
 
