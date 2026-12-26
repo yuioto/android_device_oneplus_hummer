@@ -1,0 +1,379 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Compare a complete hummer A/B OTA with the target files that produced it."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+import re
+import struct
+import subprocess
+import sys
+import tempfile
+import zipfile
+from pathlib import Path
+
+DEVICE = Path(__file__).resolve().parents[2]
+ANDROID = DEVICE.parents[2]
+OUT = ANDROID / os.environ.get("OUT_DIR", "out")
+HOST = ANDROID / os.environ.get("ANDROID_HOST_OUT", OUT / "host/linux-x86") / "bin"
+sys.path.insert(0, str(DEVICE / "build"))
+import stage_kernel
+
+sys.path.insert(0, str(ANDROID / "system/update_engine/scripts"))
+# The bundled Python interpreter can reuse releasetools' own protobuf runtime.
+try:
+    from update_metadata_pb2 import DeltaArchiveManifest
+except ModuleNotFoundError as error:
+    if error.name not in ("google", "google.protobuf"):
+        raise
+    sys.path.append(str(HOST / "ota_from_target_files"))
+    from update_metadata_pb2 import DeltaArchiveManifest
+
+HEADER = struct.Struct(">4sQQI")
+
+
+def require(ok, message):
+    if not ok:
+        raise ValueError(message)
+
+
+def fields(text):
+    return dict(line.split("=", 1) for line in text.splitlines()
+                if "=" in line and not line.lstrip().startswith("#"))
+
+
+def sha256(path):
+    with path.open("rb") as src:
+        return hashlib.file_digest(src, "sha256").digest()
+
+
+def unique(names, label):
+    names = list(names)
+    result = set(names)
+    require(len(names) == len(result), f"Duplicate name in {label}")
+    return result
+
+
+def expected_partitions():
+    config = (DEVICE / "BoardConfig.mk").read_text().replace("\\\n", " ")
+    android = unique((name for row in re.findall(r"^AB_OTA_PARTITIONS\s*\+=\s*(.*)$",
+                                                   config, re.MULTILINE)
+                      for name in row.split()), "BoardConfig.mk")
+    lines = (DEVICE / "proprietary-firmware.txt").read_text().splitlines()
+    radio = unique((line.split(".img;", 1)[0] for line in map(str.strip, lines)
+                    if line and not line.startswith("#") and line.endswith(".img;AB")),
+                   "proprietary-firmware.txt")
+    require(android and radio and not android & radio, "Invalid OTA partition inputs")
+    names = android | radio
+    require(all(re.fullmatch(r"[a-z0-9_]+", part) for part in names), "Invalid partition name")
+    require(not names & {"abl", "ocdt", "persist", "metadata", "userdata"},
+            "Unexpected bootloader or per-device partition in the OTA inputs")
+    return android, radio
+
+
+def payload_manifest(package, build):
+    with zipfile.ZipFile(package) as archive:
+        unique(archive.namelist(), "OTA zip")
+        meta = fields(archive.read("META-INF/com/android/metadata").decode())
+        require(meta["ota-type"] == "AB", "Expected A/B OTA")
+        for key, prop in (("pre-device", "ro.product.system.device"),
+                          ("post-build", "ro.build.fingerprint"),
+                          ("post-timestamp", "ro.build.date.utc"),
+                          ("post-sdk-level", "ro.build.version.sdk")):
+            require(meta[key] == build[prop], f"Incorrect {key} for build")
+        require(meta.get("ota-wipe", "no").lower() == "no", "Unexpected data wipe request")
+        props = fields(archive.read("payload_properties.txt").decode())
+        require(props.get("POWERWASH", "0") == "0", "Payload requested a data wipe")
+        info = archive.getinfo("payload.bin")
+        require(info.compress_type == zipfile.ZIP_STORED, "payload.bin must be stored")
+        with package.open("rb") as raw:
+            raw.seek(info.header_offset)
+            local = raw.read(30)
+            require(local[:4] == b"PK\x03\x04", "Missing local payload header")
+            offset = raw.tell() + sum(struct.unpack_from("<HH", local, 26))
+        require(info.file_size == int(props["FILE_SIZE"]), "Payload size changed")
+        for key in ("ota-property-files", "ota-streaming-property-files"):
+            require(f"payload.bin:{offset}:{info.file_size}" in meta[key].strip().split(","),
+                    f"Inconsistent payload offset or length in {key}")
+        with archive.open(info) as src:
+            header = src.read(HEADER.size)
+            magic, version, size, signature = HEADER.unpack(header)
+            require(magic == b"CrAU" and version == 2, "Expected v2 A/B payload")
+            require(0 < size <= min(info.file_size - HEADER.size - signature, 64 << 20),
+                    "Invalid manifest length")
+            data = src.read(size)
+            digest = hashlib.sha256(header + data)
+            metadata = f"payload_metadata.bin:{offset}:{HEADER.size + size + signature}"
+            require(metadata in meta["ota-property-files"].strip().split(","),
+                    "Inconsistent payload metadata location")
+            require(int(props["METADATA_SIZE"]) == HEADER.size + size and
+                    digest.digest() == base64.b64decode(props["METADATA_HASH"], validate=True),
+                    "Payload metadata checksum mismatch")
+            manifest = DeltaArchiveManifest.FromString(data)
+            require(manifest.IsInitialized() and manifest.block_size == 4096,
+                    "Incomplete payload or incorrect block size")
+            require(not manifest.partial_update and manifest.minor_version == 0,
+                    "Expected full update")
+            while chunk := src.read(1 << 20):
+                digest.update(chunk)
+            require(digest.digest() == base64.b64decode(props["FILE_HASH"], validate=True),
+                    "Payload file checksum mismatch")
+    return manifest, offset
+
+
+def validate_partitions(manifest, target, radio_root):
+    android, radio = expected_partitions()
+    names = unique((p.partition_name for p in manifest.partitions), "payload")
+    ab = unique((target / "META/ab_partitions.txt").read_text().split(), "target files")
+    require(names == android | radio, f"Unexpected OTA partition changes: {names ^ (android | radio)}")
+    require(ab == names, f"A/B list differs from payload: {ab ^ names}")
+    images = {}
+    for part in manifest.partitions:
+        name = part.partition_name
+        require(not part.HasField("old_partition_info") and part.operations,
+                f"Not a full update for {name}")
+        path = target / ("RADIO" if name in radio else "IMAGES") / (name + ".img")
+        entry = part.new_partition_info
+        require(entry.size > 0 and path.stat().st_size == entry.size and
+                sha256(path) == entry.hash, f"Target file mismatch for {name}")
+        if name in radio:
+            require(sha256(radio_root / path.name) == entry.hash, f"Firmware mismatch for {name}")
+        images[name] = path
+    misc = fields((target / "META/misc_info.txt").read_text())
+    for flag in ("avb_enable", "ab_update", "use_dynamic_partitions", "virtual_ab", "vintf_enforce"):
+        require(misc.get(flag) == "true", f"Missing target setting {flag}")
+    for name in ("boot", "init_boot", "recovery", "vendor_boot", "dtbo"):
+        require(images[name].stat().st_size == int(misc[name + "_size"]),
+                f"Incorrect partition size for {name}")
+    dynamic = manifest.dynamic_partition_metadata
+    require(dynamic.snapshot_enabled and
+            dynamic.vabc_enabled == (misc.get("virtual_ab_compression") == "true"),
+            "Virtual A/B settings mismatch")
+    if dynamic.vabc_enabled:
+        require(dynamic.vabc_compression_param == misc["virtual_ab_compression_method"] and
+                dynamic.cow_version == int(misc["virtual_ab_cow_version"]) and
+                dynamic.compression_factor == int(misc["virtual_ab_compression_factor"]),
+                "Snapshot compression parameters mismatch")
+    groups = dynamic.groups
+    require(unique((g.name for g in groups), "super groups") == set(misc["super_partition_groups"].split()),
+            "Dynamic partition group mismatch")
+    covered = set()
+    for group in groups:
+        prefix = "super_" + group.name
+        members = unique(group.partition_names, group.name)
+        require(members == set(misc[prefix + "_partition_list"].split()) and
+                not members & covered and members <= android, f"Bad membership in {group.name}")
+        covered |= members
+        used = sum(images[p].stat().st_size for p in members)
+        require(used <= group.size == int(misc[prefix + "_group_size"]),
+                f"Invalid capacity for {group.name}")
+        print(f"{group.name} uses {used} of {group.size} bytes")
+    require(covered == set(misc["dynamic_partition_list"].split()), "Dynamic partition list mismatch")
+    print(f"Verified {len(android)} Android images and {len(radio)} firmware images")
+    return images
+
+
+def dtbo(path):
+    # add_img_to_target_files may regenerate the AVB footer with a different salt.
+    with path.open("rb") as src:
+        magic, size = struct.unpack(">II", src.read(8))
+        require(magic == 0xd7b7ab1e and 32 <= size <= path.stat().st_size, "Invalid DTBO header")
+        src.seek(0)
+        return src.read(size)
+
+
+
+def check_avb(images, target, host, variant):
+    avbtool = host / "avbtool"
+    root = images["vbmeta"]
+    info = subprocess.check_output([avbtool, "info_image", "--image", root], text=True)
+    match = re.search(r"^Flags:\s+([0-9]+)$", info, re.MULTILINE)
+    require(match, "Missing top-level vbmeta flags")
+    flags = int(match[1])
+    if variant in ("user", "userdebug"):
+        require(flags == 0, f"Unexpected vbmeta flags {flags} in {variant}")
+    digest = subprocess.check_output([avbtool, "calculate_vbmeta_digest", "--image", root,
+                                      "--hash_algorithm", "sha256"], text=True).strip()
+    require(digest and digest == (target / "META/vbmeta_digest.txt").read_text().strip(),
+            "Stale vbmeta digest")
+    subprocess.run([avbtool, "verify_image", "--image", root, "--follow_chain_partitions"],
+                   check=True, stdout=subprocess.DEVNULL)
+    print(f"Verified AVB descriptors and chain using embedded keys, flags={flags}")
+
+
+def check_modules(images, product, host, tmp):
+    dirs = {}
+    for part in ("system_dlkm", "vendor_dlkm"):
+        dest = tmp / part
+        subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={dest}", images[part]],
+                       check=True)
+        dirs[part] = dest / "lib/modules"
+    ramdisk = tmp / "ramdisk"
+    ramdisk.mkdir()
+    fragments = list((tmp / "vendor_boot").glob("vendor_ramdisk*"))
+    require(len(fragments) == 1, "Expected one vendor ramdisk")
+    with subprocess.Popen([host / "lz4", "-dc", fragments[0]], stdout=subprocess.PIPE) as lz4:
+        subprocess.run(["cpio", "-id", "--no-absolute-filenames", "--no-preserve-owner",
+                        "--quiet", "lib/modules/*"], cwd=ramdisk, stdin=lz4.stdout, check=True)
+        require(lz4.wait() == 0, "Invalid LZ4 ramdisk")
+    dirs["vendor_boot"] = ramdisk / "lib/modules"
+    stage_kernel.validate_layout(dirs, stage_kernel.LAYOUT)
+    for part, directory in dirs.items():
+        src = product / ("vendor_ramdisk" if part == "vendor_boot" else part) / "lib/modules"
+        for path in directory.iterdir():
+            require(path.is_file() and sha256(path) == sha256(src / path.name),
+                    f"Mismatch in {part}/lib/modules/{path.name}")
+    print(f"Verified all {len(stage_kernel.contents(dirs))} module and loader files")
+
+
+def check_task_profiles(system, vendor):
+    etc = system / "etc"
+    first_api = fields((vendor / "build.prop").read_text())["ro.product.first_api_level"]
+    require(first_api.isdecimal(), "Invalid launch API")
+    memory = None
+    for path in (etc / "cgroups.json", etc / "task_profiles" / f"cgroups_{first_api}.json",
+                 vendor / "etc/cgroups.json"):
+        if path != etc / "cgroups.json" and not path.exists():
+            continue
+        groups = json.loads(path.read_text())
+        for group in groups.get("Cgroups", []):
+            if group["Controller"] == "memory":
+                memory = None
+        v2 = groups.get("Cgroups2", {})
+        for group in v2.get("Controllers", []):
+            if group["Controller"] == "memory":
+                require(v2["Path"] == "/sys/fs/cgroup" and group["Path"] == ".",
+                        "Unexpected memcg hierarchy")
+                memory = group
+    require(memory and memory.get("NeedsActivation") and memory.get("MaxActivationDepth", 3) >= 3,
+            "Missing v2 memory controls at apps/uid_*/pid_*")
+    for name in ("init.qcom.rc", "init.qti.kernel.rc"):
+        text = (vendor / "etc/init/hw" / name).read_text()
+        require(not re.search(r"/sys/fs/cgroup/memory/bg|/proc/sys/kernel/sched_boost\b|"
+                              r"cpu\.uclamp\.(?:colocate|sched_boost_no_override)\b", text),
+                f"Legacy task controls in {name}")
+    selector = (vendor / "bin/init.kernel.post_boot-sun.sh").read_text()
+    require(not re.search(r"/dev/cpuctl/(?:top-app|foreground|ssfg|sstop)/cpu\.shares", selector),
+            "Unexpected override of Android CPU weights")
+    print("Verified app memory controller and Sun CPU policy")
+
+
+def check_firmware(vendor):
+    mounts = {"firmware_mnt": ("modem", "vfat"), "dsp": ("dsp", "ext4"),
+              "bt_firmware": ("bluetooth", "vfat")}
+    for table, required in (("fstab.qcom", mounts), ("charger_fw_fstab.qti", ("firmware_mnt",))):
+        rows = [line.split("#", 1)[0].split() for line in (vendor / "etc" / table).read_text().splitlines()]
+        for name in required:
+            dest = vendor / name
+            require(dest.is_dir() and not dest.is_symlink(), f"Missing firmware mount {name}")
+            volume, fs_type = mounts[name]
+            entries = [row for row in rows if len(row) >= 5 and row[1] == "/vendor/" + name]
+            require(len(entries) == 1, f"Check {name} in {table}")
+            source, _, fs, flags, options = entries[0][:5]
+            require(source.endswith("/by-name/" + volume) and fs == fs_type and
+                    "ro" in flags.split(",") and "slotselect" in options.split(","),
+                    f"Unexpected {name} source or flags in {table}")
+    ini = Path("peach_v2/WCNSS_qcom_cfg.ini")
+    src = vendor / "etc/wifi" / ini
+    firmware = vendor / "firmware/wlan/qca_cld" / ini
+    require(src.stat().st_size and sha256(src) == sha256(firmware), "Missing or stale WLAN settings")
+    print("Verified normal and charger firmware mount points and WLAN configuration")
+
+
+def check_filesystems(images, host, tmp):
+    for name in ("system", "vendor"):
+        subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
+                        images[name]], check=True)
+    check_firmware(tmp / "vendor")
+    check_task_profiles(tmp / "system/system", tmp / "vendor")
+
+
+def check_kernel(images, target, product, host, tmp):
+    for part in ("boot", "init_boot", "recovery", "vendor_boot"):
+        with images[part].open("rb") as src:
+            header = src.read(44)
+        if part == "vendor_boot":
+            require(struct.unpack_from("<8sII", header) == (b"VNDRBOOT", 4, 4096),
+                    "Invalid vendor_boot v4 header")
+        else:
+            magic, kernel, ramdisk = struct.unpack_from("<8sII", header)
+            require(magic == b"ANDROID!" and struct.unpack_from("<I", header, 40)[0] == 4,
+                    f"Invalid {part} v4 header")
+            require((kernel > 0) == (part == "boot") and (ramdisk > 0) == (part != "boot"),
+                    f"Unexpected contents in {part}")
+    for part in ("boot", "vendor_boot"):
+        subprocess.run([host / "unpack_bootimg", "--boot_img", images[part], "--out", tmp / part],
+                       stdout=subprocess.DEVNULL, check=True)
+    kernel = tmp / "boot/kernel"
+    require(sha256(kernel) == sha256(target / "BOOT/kernel") == sha256(product / "kernel"),
+            "Boot kernel mismatch")
+    require(sha256(tmp / "vendor_boot/dtb") == sha256(target / "VENDOR_BOOT/dtb") ==
+            sha256(product / "dtb.img"), "Vendor DTB mismatch")
+    require(dtbo(images["dtbo"]) == dtbo(product / "dtbo.img"), "DTBO data mismatch")
+    with kernel.open("rb") as src:
+        header = src.read(64)
+    size, flags = struct.unpack_from("<QQ", header, 16)
+    require(header[56:60] == b"ARMd" and flags & 7 == 2 and 0 < size < (39 << 20),
+            "Invalid arm64 4K Image or runtime size")
+    bootconfig = fields((tmp / "vendor_boot/bootconfig").read_text())
+    require(bootconfig.get("androidboot.hardware") == "qcom" and
+            bootconfig.get("androidboot.load_modules_parallel") == "true",
+            "Unexpected early boot settings")
+    check_modules(images, product, host, tmp)
+    configs = tmp / "config"
+    release = tmp / "release"
+    subprocess.run([sys.executable, "-B", "build/make/tools/extract_kernel.py", "--tools",
+                    f"lz4:{host}/lz4", "--input", kernel, "--output-configs", configs,
+                    "--output-release", release], check=True)
+    for path, name in ((configs, "kernel_configs.txt"), (release, "kernel_version.txt")):
+        metadata = target / "META" / name
+        require(metadata.is_file() and path.read_bytes() == metadata.read_bytes(),
+                f"Missing or stale {metadata}")
+    config = fields(configs.read_text())
+    for flag in ("CONFIG_ARM64_4K_PAGES", "CONFIG_ANDROID_BINDER_IPC_RUST",
+                 "CONFIG_MEMCG", "CONFIG_PSI", "CONFIG_UCLAMP_TASK_GROUP",
+                 "CONFIG_CPUSETS_V1", "CONFIG_FAIR_GROUP_SCHED", "CONFIG_CPU_FREQ_GOV_SCHEDUTIL"):
+        require(config.get(flag) == "y", f"Missing {flag} in boot kernel")
+    print(f"Verified boot, ramdisks, DTB, DTBO and kernel metadata ({release.read_text().strip()}, "
+          f"{size} bytes)")
+
+
+def readback(host, tmp, package, offset, manifest):
+    output = tmp / "partitions"
+    output.mkdir()
+    subprocess.run([host / "ota_extractor", "--single_thread", f"--payload={package}",
+                    f"--payload_offset={offset}", f"--output_dir={output}"], check=True)
+    for part in manifest.partitions:
+        file = output / (part.partition_name + ".img")
+        entry = part.new_partition_info
+        require(file.stat().st_size == entry.size and sha256(file) == entry.hash,
+                f"Reconstructed partition mismatch for {part.partition_name}")
+    print(f"Reconstructed and checked {len(manifest.partitions)} partitions")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("package", type=Path)
+    parser.add_argument("--readback", action="store_true",
+                        help="Rebuild every image from payload.bin with AOSP ota_extractor")
+    args = parser.parse_args()
+    package = args.package.resolve()
+    os.umask(0o022)
+    os.chdir(ANDROID)
+    product = ANDROID / os.environ.get("ANDROID_PRODUCT_OUT", OUT / "target/product/hummer")
+    target = product / "obj/PACKAGING/target_files_intermediates/yaap_hummer-target_files"
+    props = fields((product / "system/build.prop").read_text())
+    manifest, offset = payload_manifest(package, props)
+    images = validate_partitions(manifest, target, ANDROID / "vendor/oneplus/hummer/radio")
+    with tempfile.TemporaryDirectory(dir=product.parent) as folder:
+        check_kernel(images, target, product, HOST, Path(folder))
+        check_avb(images, target, HOST, props["ro.build.type"])
+        check_filesystems(images, HOST, Path(folder))
+        if args.readback:
+            readback(HOST, Path(folder), package, offset, manifest)
+
+
+if __name__ == "__main__":
+    main()

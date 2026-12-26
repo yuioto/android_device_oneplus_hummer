@@ -1,0 +1,232 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Exercise the OTA gates with small, local full-update fixtures."""
+import base64
+import hashlib
+import struct
+import sys
+import tempfile
+import unittest
+import zipfile
+from pathlib import Path
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import check_ota as ota
+
+
+class PayloadTest(unittest.TestCase):
+    def setUp(self):
+        self.build = {"ro.product.system.device": "hummer", "ro.build.fingerprint": "testing",
+                      "ro.build.date.utc": "123", "ro.build.version.sdk": "37"}
+
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.package = self.root / "update.zip"
+        self.manifest = ota.DeltaArchiveManifest(block_size=4096)
+
+    def make_ota(self, offset_error=0, meta="", props="", corrupt=False):
+        def b64(data):
+            return base64.b64encode(hashlib.sha256(data).digest()).decode()
+
+        manifest = self.manifest.SerializeToString()
+        metadata = ota.HEADER.pack(b"CrAU", 2, len(manifest), 1) + manifest
+        payload = metadata + b"_data"
+        with zipfile.ZipFile(self.package, "w") as archive:
+            archive.writestr("aux", b"first entry")
+            with archive.open("payload.bin", "w", force_zip64=True) as out:
+                offset = archive.fp.tell()
+                out.write(payload[:-1] + b"!" if corrupt else payload)
+            prop = (f"FILE_SIZE={len(payload)}\nFILE_HASH={b64(payload)}\n"
+                    f"METADATA_SIZE={len(metadata)}\nMETADATA_HASH={b64(metadata)}\n")
+            archive.writestr("payload_properties.txt", prop + props)
+            path = f"payload.bin:{offset + offset_error}:{len(payload)}"
+            archive.writestr("META-INF/com/android/metadata",
+                             "ota-type=AB\npre-device=hummer\npost-build=testing\n"
+                             "post-timestamp=123\npost-sdk-level=37\n"
+                             f"ota-property-files=payload_metadata.bin:{offset}:{len(metadata)+1},{path}\n"
+                             f"ota-streaming-property-files={path}\n" + meta)
+        return offset
+
+    def test_local_zip64_header(self):
+        expected = self.make_ota()
+        manifest, offset = ota.payload_manifest(self.package, self.build)
+        self.assertEqual(manifest, self.manifest)
+        self.assertEqual(offset, expected)
+
+    def test_reject_inconsistent_or_destructive_updates(self):
+        for reason, options in [
+            ("offset", {"offset_error": 1}), ("checksum", {"corrupt": True}),
+            ("wipe", {"meta": "ota-wipe=YES"}), ("wipe", {"props": "POWERWASH=1"}),
+        ]:
+            with self.subTest(reason=reason), self.assertRaisesRegex(ValueError, reason):
+                self.make_ota(**options)
+                ota.payload_manifest(self.package, self.build)
+        self.make_ota()
+        for prop in self.build:
+            with self.subTest(prop=prop), self.assertRaisesRegex(ValueError, "Incorrect"):
+                ota.payload_manifest(self.package, {**self.build, prop: "wrong"})
+
+    def test_partial(self):
+        self.manifest.partial_update = True
+        self.make_ota()
+        with self.assertRaisesRegex(ValueError, "full update"):
+            ota.payload_manifest(self.package, self.build)
+
+    def test_dtbo_footer_excluded(self):
+        path = self.root / "dtbo.img"
+        data = struct.pack(">II", 0xd7b7ab1e, 32) + bytes(24)
+        path.write_bytes(data + b"new footer")
+        self.assertEqual(ota.dtbo(path), data)
+        path.write_bytes(data[:-1])
+        with self.assertRaisesRegex(ValueError, "DTBO"):
+            ota.dtbo(path)
+
+    def partitions(self):
+        for name in ("META", "RADIO", "IMAGES", "radio"):
+            (self.root / name).mkdir()
+        static = {"boot", "init_boot", "recovery", "vendor_boot", "dtbo"}
+        android = static | {"system"}
+        radio = {"dsp"}
+        self.enterContext(patch.object(ota, "expected_partitions", return_value=(android, radio)))
+        names = sorted(android | radio)
+        (self.root / "META/ab_partitions.txt").write_text("\n".join(names))
+        for name in names:
+            data = name.encode().ljust(4096, b"\0")
+            path = self.root / ("RADIO" if name in radio else "IMAGES") / (name + ".img")
+            path.write_bytes(data)
+            if name in radio:
+                (self.root / "radio" / path.name).write_bytes(data)
+            part = self.manifest.partitions.add(partition_name=name)
+            part.operations.add(type=0)
+            part.new_partition_info.size = len(data)
+            part.new_partition_info.hash = ota.sha256(path)
+        dynamic = self.manifest.dynamic_partition_metadata
+        dynamic.snapshot_enabled = True
+        dynamic.groups.add(name="qti", size=4096, partition_names=["system"])
+        (self.root / "META/misc_info.txt").write_text(
+            "avb_enable=true\nab_update=true\nuse_dynamic_partitions=true\nvirtual_ab=true\n"
+            "vintf_enforce=true\nsuper_partition_groups=qti\nsuper_qti_partition_list=system\n"
+            "super_qti_group_size=4096\ndynamic_partition_list=system\n" +
+            "".join(f"{part}_size=4096\n" for part in sorted(static)))
+
+    def validate(self):
+        return ota.validate_partitions(self.manifest, self.root, self.root / "radio")
+
+    def test_membership(self):
+        self.partitions()
+        self.assertEqual(len(self.validate()), 7)
+        part = self.manifest.partitions.add(partition_name="abl")
+        with self.assertRaisesRegex(ValueError, "Unexpected OTA partition"):
+            self.validate()
+        part.partition_name = "boot"
+        with self.assertRaisesRegex(ValueError, "Duplicate name"):
+            self.validate()
+
+    def test_images_and_firmware(self):
+        self.partitions()
+        (self.root / "radio/dsp.img").write_bytes(bytes(4096))
+        with self.assertRaisesRegex(ValueError, "Firmware mismatch"):
+            self.validate()
+        (self.root / "IMAGES/boot.img").write_bytes(bytes(4096))
+        with self.assertRaisesRegex(ValueError, "Target file mismatch"):
+            self.validate()
+
+    def test_dynamic_partitions(self):
+        self.partitions()
+        dynamic = self.manifest.dynamic_partition_metadata
+        dynamic.groups[0].size = 1024
+        with self.assertRaisesRegex(ValueError, "capacity"):
+            self.validate()
+        dynamic.groups[0].partition_names.append("boot")
+        with self.assertRaisesRegex(ValueError, "membership"):
+            self.validate()
+        dynamic.snapshot_enabled = False
+        with self.assertRaisesRegex(ValueError, "Virtual A/B"):
+            self.validate()
+
+    def test_avb_build_variant_and_digest(self):
+        meta = self.root / "META"
+        meta.mkdir()
+        digest = "1a" * 32
+        (meta / "vbmeta_digest.txt").write_text(digest + "\n")
+        images = {"vbmeta": self.root / "vbmeta.img"}
+        for variant, flags in (("userdebug", 0), ("user", 0), ("eng", 1)):
+            with self.subTest(variant=variant), patch("subprocess.check_output",
+                    side_effect=[f"Flags: {flags}\n", digest]) as output, \
+                    patch("subprocess.run") as verify, patch("builtins.print"):
+                ota.check_avb(images, self.root, self.root, variant)
+                self.assertEqual(output.call_count, 2)
+                self.assertIn("--follow_chain_partitions", verify.call_args.args[0])
+                self.assertTrue(verify.call_args.kwargs["check"])
+        for variant in ("userdebug", "user"):
+            for flags in (1, 2, 3):
+                with self.subTest(variant=variant, flags=flags), \
+                        patch("subprocess.check_output", return_value=f"Flags: {flags}\n"), \
+                        self.assertRaisesRegex(ValueError, "vbmeta flags"):
+                    ota.check_avb(images, self.root, self.root, variant)
+        with patch("subprocess.check_output", side_effect=["Flags: 0\n", "0" * 64]), \
+                self.assertRaisesRegex(ValueError, "Stale vbmeta digest"):
+            ota.check_avb(images, self.root, self.root, "userdebug")
+
+    def test_firmware_mounts(self):
+        root = self.root
+        (root / "etc").mkdir()
+        entries = []
+        for name, volume, fs in (("firmware_mnt", "modem", "vfat"), ("dsp", "dsp", "ext4"),
+                                 ("bt_firmware", "bluetooth", "vfat")):
+            (root / name).mkdir()
+            entries.append(f"/dev/block/by-name/{volume} /vendor/{name} {fs} ro wait,slotselect\n")
+        table = root / "etc/fstab.qcom"
+        table.write_text("".join(entries))
+        charger = root / "etc/charger_fw_fstab.qti"
+        charger.write_text(entries[0])
+        for sub in ("etc/wifi", "firmware/wlan/qca_cld"):
+            ini = root / sub / "peach_v2/WCNSS_qcom_cfg.ini"
+            ini.parent.mkdir(parents=True)
+            ini.write_text("END\n")
+        with patch("builtins.print"):
+            ota.check_firmware(root)
+        ini.write_text("old\n")
+        with self.assertRaisesRegex(ValueError, "WLAN settings"):
+            ota.check_firmware(root)
+        charger.write_text(entries[0].replace(",slotselect", ""))
+        with self.assertRaisesRegex(ValueError, "source or flags"):
+            ota.check_firmware(root)
+        (root / "dsp").rmdir()
+        with self.assertRaisesRegex(ValueError, "Missing firmware mount dsp"):
+            ota.check_firmware(root)
+
+    def test_process_controller_merge_order(self):
+        system, vendor = self.root / "system", self.root / "vendor"
+        (vendor / "etc/init/hw").mkdir(parents=True)
+        (vendor / "bin").mkdir()
+        (system / "etc/task_profiles").mkdir(parents=True)
+        (vendor / "build.prop").write_text("ro.product.first_api_level=35\n")
+        for name in ("init.qcom.rc", "init.qti.kernel.rc"):
+            (vendor / "etc/init/hw" / name).write_text("on init\n")
+        selector = vendor / "bin/init.kernel.post_boot-sun.sh"
+        selector.touch()
+        settings = ('{"Cgroups2":{"Path":"/sys/fs/cgroup","Controllers":['
+                    '{"Controller":"memory","Path":".","NeedsActivation":true,'
+                    '"MaxActivationDepth":3}]}}')
+        override = settings.replace("Depth\":3", "Depth\":1")
+        (system / "etc/cgroups.json").write_text(settings)
+        (system / "etc/task_profiles/cgroups_30.json").write_text(override)
+        with patch("builtins.print"):
+            ota.check_task_profiles(system, vendor)
+        for path in (system / "etc/task_profiles/cgroups_35.json", vendor / "etc/cgroups.json"):
+            path.write_text(override)
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "memory controls"):
+                ota.check_task_profiles(system, vendor)
+        (vendor / "etc/cgroups.json").write_text(settings)
+        selector.write_text("echo 4096 > /dev/cpuctl/foreground/cpu.shares\n")
+        with self.assertRaisesRegex(ValueError, "CPU weights"):
+            ota.check_task_profiles(system, vendor)
+        (vendor / "etc/init/hw/init.qcom.rc").write_text("write /proc/sys/kernel/sched_boost 1\n")
+        with self.assertRaisesRegex(ValueError, "Legacy task controls"):
+            ota.check_task_profiles(system, vendor)
+
+
+if __name__ == "__main__":
+    unittest.main()
