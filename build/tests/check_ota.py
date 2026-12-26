@@ -260,6 +260,91 @@ def check_task_profiles(system, vendor):
     print("Verified app memory controller and Sun CPU policy")
 
 
+def zram_defaults():
+    defaults = dict(re.findall(r"(?m)^[ \t]*(mmd\.zram\.[\w.]+)=([^\s\\]+)", (DEVICE / "device.mk").read_text()))
+    require(defaults.get("mmd.zram.enabled") == "true" and defaults.get("mmd.zram.comp_algorithm"),
+            "Missing Android zram policy")
+    return defaults
+
+
+def check_zram_kernel(config, modules):
+    algorithm = zram_defaults()["mmd.zram.comp_algorithm"]
+    backend = "LZO" if algorithm == "lzo-rle" else algorithm.upper()
+    require(config.get(f"CONFIG_ZRAM_BACKEND_{backend}") == "y", f"Missing zram backend for {algorithm}")
+    order = []
+    for name in ("zsmalloc", "zram"):
+        value = config.get("CONFIG_" + name.upper())
+        require(value in ("m", "y"), f"Missing {name} in kernel")
+        if value == "m":
+            require(modules.count(name + ".ko") == 1, f"Missing or duplicate {name} in system_dlkm load list")
+            order.append(modules.index(name + ".ko"))
+        else:
+            require(not order, f"Built-in {name} needs built-in zsmalloc")
+    require(order == sorted(order), "Load zsmalloc before zram")
+
+
+def check_memory_boot(system, vendor, host):
+    defaults = zram_defaults()
+    props = fields((system / "build.prop").read_text())
+    overrides = fields((vendor / "build.prop").read_text())
+    for key, value in defaults.items():
+        require(props.get(key) == value and overrides.get(key, value) == value, f"Unexpected {key} in image")
+
+    flag = "android.mmd.flags.mmd_enabled"
+    result = subprocess.check_output([host / "aconfig", "dump-cache", "--cache", system / "etc/aconfig_flags.pb",
+                                      "--filter=fully_qualified_name:" + flag, "--format={state:bool}"],
+                                     text=True, timeout=30)
+    require(result.splitlines() == ["true"], "Memory daemon disabled in system AConfig")
+    services = "\n".join(line.strip() for line in (system / "etc/init/mmd.rc").read_text().splitlines())
+    for name in ("mmd", "mmd_setup"):
+        binary = system / "bin" / name
+        require(binary.is_file() and binary.stat().st_size and
+                f"service {name} /system/bin/{name}" in services.splitlines(), f"Missing service {name}")
+    for trigger, command in (("sys.boot_completed=1", "exec /system/bin/mmd --set-property"),
+                             ("mmd.enabled_aconfig=true", "start mmd_setup"),
+                             ("mmd.setup_complete=true", "enable mmd")):
+        action = re.search(rf"(?ms)^on property:{re.escape(trigger)}\n(.*?)(?=^(?:on|service|import)[ \t]|\Z)",
+                           services)
+        require(action and command in action[1].splitlines(),
+                f"Missing mmd action for {trigger}")
+
+    script = shell_lines(vendor / "bin/init.kernel.post_boot-memory.sh")
+    _, marker, entry = script.partition("function configure_memory_parameters() {")
+    require(marker and "configure_memory_parameters" in entry.splitlines(), "Missing memory setup")
+    # The extracted vendor script still defines its unused zram helpers.
+    helper = r"(?:oplus_)?configure_(?:zram_parameters|hybridswap)"
+    active = re.sub(rf"(?ms)^function {helper}\(\) \{{.*?^\}}$", "", script)
+    require(not re.search(rf"\b(?:{helper}|swapon|mkswap)\b|>[ \t]*/sys/block/zram0/", active),
+            "Vendor memory setup conflicts with mmd")
+    print("Verified mmd services, AConfig, zram defaults and vendor memory setup")
+
+
+def shell_lines(path):
+    return "\n".join(line.strip() for line in path.read_text().splitlines() if not line.lstrip().startswith("#"))
+
+
+def check_sun_boot(vendor):
+    scripts = vendor / "bin"
+    selector = shell_lines(scripts / "init.kernel.post_boot-sun.sh")
+    idle = "echo N > /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled"
+    fallback = re.search(r"(?ms)^\*\)(.*?)^;;", selector)
+    require(fallback and idle in fallback[1].splitlines() and "fallback_setting" not in fallback[1],
+            "Missing idle release on incomplete CPU topology")
+    for suffix, second in (("default_6_2", 6), ("6_1", 6), ("5_2", 5)):
+        filename = f"init.kernel.post_boot-sun_{suffix}.sh"
+        variant = suffix.removeprefix("default_")
+        arm = re.search(rf'(?ms)^"{variant}"\)(.*?)^;;', selector)
+        require(arm and "/vendor/bin/sh /vendor/bin/" + filename in arm[1].splitlines(),
+                f"Missing selector entry for {suffix}")
+        profile = shell_lines(scripts / filename).splitlines()
+        for cpu in (0, second):
+            require(f'echo "schedutil" > /sys/devices/system/cpu/cpufreq/policy{cpu}/scaling_governor' in profile,
+                    f"Missing schedutil for policy{cpu} on {suffix}")
+        require(idle in profile and "setprop vendor.post_boot.parsed 1" in profile,
+                f"Incomplete post-boot profile {suffix}")
+    print("Verified Sun CPU profiles and idle release")
+
+
 def check_firmware(vendor):
     mounts = {"firmware_mnt": ("modem", "vfat"), "dsp": ("dsp", "ext4"),
               "bt_firmware": ("bluetooth", "vfat")}
@@ -288,6 +373,8 @@ def check_filesystems(images, host, tmp):
                         images[name]], check=True)
     check_firmware(tmp / "vendor")
     check_task_profiles(tmp / "system/system", tmp / "vendor")
+    check_memory_boot(tmp / "system/system", tmp / "vendor", host)
+    check_sun_boot(tmp / "vendor")
 
 
 def check_kernel(images, target, product, host, tmp):
@@ -332,9 +419,12 @@ def check_kernel(images, target, product, host, tmp):
         require(metadata.is_file() and path.read_bytes() == metadata.read_bytes(),
                 f"Missing or stale {metadata}")
     config = fields(configs.read_text())
+    modules = (tmp / "system_dlkm/lib/modules/modules.load").read_text().splitlines()
+    check_zram_kernel(config, modules)
     for flag in ("CONFIG_ARM64_4K_PAGES", "CONFIG_ANDROID_BINDER_IPC_RUST",
                  "CONFIG_MEMCG", "CONFIG_PSI", "CONFIG_UCLAMP_TASK_GROUP",
-                 "CONFIG_CPUSETS_V1", "CONFIG_FAIR_GROUP_SCHED", "CONFIG_CPU_FREQ_GOV_SCHEDUTIL"):
+                 "CONFIG_CPUSETS_V1", "CONFIG_FAIR_GROUP_SCHED", "CONFIG_CPU_FREQ_GOV_SCHEDUTIL",
+                 "CONFIG_ARM_SCMI_CPUFREQ", "CONFIG_CPU_IDLE", "CONFIG_SWAP"):
         require(config.get(flag) == "y", f"Missing {flag} in boot kernel")
     print(f"Verified boot, ramdisks, DTB, DTBO and kernel metadata ({release.read_text().strip()}, "
           f"{size} bytes)")

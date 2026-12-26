@@ -227,6 +227,98 @@ class PayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Legacy task controls"):
             ota.check_task_profiles(system, vendor)
 
+    def test_memory_daemon(self):
+        system, vendor = self.root / "system", self.root / "vendor"
+        (system / "etc/init").mkdir(parents=True)
+        for part in (system, vendor):
+            (part / "bin").mkdir(parents=True)
+        props = "".join(f"{k}={v}\n" for k, v in ota.zram_defaults().items())
+        (system / "build.prop").write_text(props)
+        (vendor / "build.prop").touch()
+        services = system / "etc/init/mmd.rc"
+        rc = ("service mmd /system/bin/mmd\n    disabled\n"
+              "service mmd_setup /system/bin/mmd_setup\n    oneshot\n"
+              "on property:sys.boot_completed=1\n    # Copy flag\n    exec /system/bin/mmd --set-property\n"
+              "on property:mmd.enabled_aconfig=true\n\n    start mmd_setup\n"
+              "on property:mmd.setup_complete=true\n    enable mmd\n")
+        services.write_text(rc)
+        for name in ("mmd", "mmd_setup"):
+            (system / "bin" / name).write_bytes(b"daemon")
+        script = vendor / "bin/init.kernel.post_boot-memory.sh"
+        setup = ("function configure_zram_parameters() {\n    swapon /dev/block/zram0\n}\n"
+                 "function configure_memory_parameters() {\n    # configure_zram_parameters\n"
+                 "    configure_thp\n}\nconfigure_memory_parameters\n")
+        script.write_text(setup)
+        with patch.object(ota.subprocess, "check_output", return_value="true\n") as flag, patch("builtins.print"):
+            ota.check_memory_boot(system, vendor, self.root)
+            self.assertIn(system / "etc/aconfig_flags.pb", flag.call_args.args[0])
+            self.assertIn("--filter=fully_qualified_name:android.mmd.flags.mmd_enabled", flag.call_args.args[0])
+            for value in ("", "false\n", "true\nfalse\n"):
+                flag.return_value = value
+                with self.subTest(value=value), self.assertRaisesRegex(ValueError, "AConfig"):
+                    ota.check_memory_boot(system, vendor, self.root)
+            flag.return_value = "true\n"
+            for path, content, error in (
+                (system / "build.prop", "", "mmd.zram"),
+                (vendor / "build.prop", "mmd.zram.enabled=false\n", "mmd.zram"),
+                (system / "bin/mmd_setup", "", "Missing service mmd_setup"),
+                (services, rc.replace("start mmd_setup", "# start mmd_setup"), "action"),
+                (services, rc.replace("enable mmd", "on boot\n    enable mmd"), "action"),
+                (script, setup.replace("# configure_", "oplus_configure_"), "conflicts"),
+                (script, setup.replace("configure_thp", "mkswap /dev/block/zram0"), "conflicts"),
+                (script, "swapon /dev/block/zram0\n" + setup, "conflicts"),
+                (script, setup + "echo 1 > /sys/block/zram0/reset\n", "conflicts"),
+            ):
+                original = path.read_bytes()
+                path.write_text(content)
+                with self.subTest(error=error, path=path), self.assertRaisesRegex(ValueError, error):
+                    ota.check_memory_boot(system, vendor, self.root)
+                path.write_bytes(original)
+
+    def test_zram_modules(self):
+        load = ["zsmalloc.ko", "zram.ko"]
+        config = {"CONFIG_ZRAM": "m", "CONFIG_ZSMALLOC": "m", "CONFIG_ZRAM_BACKEND_LZ4": "y"}
+        with patch.object(ota, "zram_defaults", return_value={"mmd.zram.comp_algorithm": "lz4"}):
+            ota.check_zram_kernel(config, load)
+            ota.check_zram_kernel(dict(config, CONFIG_ZSMALLOC="y"), load[1:])
+            ota.check_zram_kernel(dict(config, CONFIG_ZSMALLOC="y", CONFIG_ZRAM="y"), [])
+            for entries, change in ((load[::-1], {}), (load[:1], {}), (load[1:], {}), (load * 2, {}),
+                                    (load, {"CONFIG_ZRAM_BACKEND_LZ4": "n"}), (load, {"CONFIG_ZSMALLOC": "n"}),
+                                    (load, {"CONFIG_ZRAM": "y"})):
+                with self.subTest(entries=entries, change=change), self.assertRaises(ValueError):
+                    ota.check_zram_kernel({**config, **change}, entries)
+        with patch.object(ota, "zram_defaults", return_value={"mmd.zram.comp_algorithm": "lzo-rle"}):
+            ota.check_zram_kernel(dict(config, CONFIG_ZRAM_BACKEND_LZO="y"), load)
+
+    def test_sun_profiles(self):
+        scripts = self.root / "bin"
+        scripts.mkdir()
+        idle = "echo N > /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled"
+        parsed = "setprop vendor.post_boot.parsed 1"
+        variants = scripts / "init.kernel.post_boot-sun.sh"
+        arms = ""
+        for suffix, second in (("default_6_2", 6), ("6_1", 6), ("5_2", 5)):
+            filename = f"init.kernel.post_boot-sun_{suffix}.sh"
+            arms += f'"{suffix[-3:]}")\n\t/vendor/bin/sh /vendor/bin/{filename}\n\t;;\n'
+            profile = scripts / filename
+            body = "".join(f'echo "schedutil" > /sys/devices/system/cpu/cpufreq/policy{cpu}/scaling_governor\n'
+                           for cpu in (0, second))
+            profile.write_text(f"{body}{idle}\n{parsed}\n")
+        selector = f'case "$variant" in\n{arms}*)\n\t{idle}\n\t;;\nesac\n'
+        variants.write_text(selector)
+        with patch("builtins.print"):
+            ota.check_sun_boot(self.root)
+        for path, start, change in (
+            (variants, idle, f"# {idle}"), (variants, idle, f"fallback_setting\n{idle}"),
+            (variants, "sun_6_1", "sun_5_2"), (profile, "echo", "# echo"),
+            (profile, parsed, f"# {parsed}"), (profile, idle, f"# {idle}"),
+        ):
+            original = path.read_text()
+            path.write_text(original.replace(start, change))
+            with self.subTest(start=start, change=change), self.assertRaises(ValueError):
+                ota.check_sun_boot(self.root)
+            path.write_text(original)
+
 
 if __name__ == "__main__":
     unittest.main()
