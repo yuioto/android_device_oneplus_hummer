@@ -5,7 +5,7 @@ set -euo pipefail
 umask 022
 dist=$(realpath "${1:?Specify the kernel dist directory}")
 testdir=$(dirname "$(realpath "$0")")
-cd "$testdir/../../../../.."
+cd "${ANDROID_BUILD_TOP:-$testdir/../../../../..}"
 src=system/core/libmodprobe
 version=$(sed -n 's/^[[:space:]]*ClangDefaultVersion = "\([^"]*\)".*/\1/p' build/soong/cc/config/global.go)
 clang="${LLVM_PREBUILTS_BASE:-prebuilts/clang/host}/linux-x86/${LLVM_PREBUILTS_VERSION:-${version:?missing Soong Clang version}}/bin"

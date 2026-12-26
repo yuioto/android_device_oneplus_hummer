@@ -1,0 +1,2 @@
+;; YAAP system_ext public type added after this mapping.
+(typeattributeset new_objects (turbo_adapter))

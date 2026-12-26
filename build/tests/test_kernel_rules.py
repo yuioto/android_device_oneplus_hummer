@@ -1,17 +1,16 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Ask the Android Kati and Ninja binaries to expand both hummer kernel modes."""
 import os
-from pathlib import Path
 import re
 import shlex
 import shutil
 import subprocess
 import tempfile
 import unittest
+from pathlib import Path
 
-DEVICE = Path("device/oneplus/hummer")
-ROOT = Path(__file__).resolve().parents[5]
+DEVICE = Path(__file__).resolve().parents[2]
+ROOT = Path(os.environ.get("ANDROID_BUILD_TOP", DEVICE.parents[2])).resolve()
 BIN = ROOT / "prebuilts/build-tools/linux-x86/bin"
 ACK = Path("kernel/oneplus/sm8750")
 CONSTANTS = ACK / "bazel/constants.scl"
@@ -40,7 +39,7 @@ vendor_dlkmimage_intermediates := $(OUT)/obj/vendor_dlkm
 vendor_ramdisk_intermediates := $(OUT)/obj/vendor_ramdisk
 $(INSTALLED_DTBOIMAGE_TARGET): $(BOARD_PREBUILT_DTBOIMAGE)
 	cp -f $< $@
-include device/oneplus/hummer/build/tasks/kernel_73.mk
+include $(KERNEL_73_DEVICE_DIR)/build/tasks/kernel_73.mk
 """
 
 
@@ -49,7 +48,8 @@ class KernelRules(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             mk = out / "test.mk"
-            mk.write_text(f"OUT := {out}\nTARGET_KERNEL_DIST_CACHE := {cache}\n{extra}\n" + MAKEFILE)
+            mk.write_text(f"OUT := {out}\nTARGET_KERNEL_DIST_CACHE := {cache}\n"
+                          f"KERNEL_73_DEVICE_DIR := {DEVICE}\n{extra}\n" + MAKEFILE)
             env = os.environ.copy()
             for key in list(env):
                 if key.startswith(("KERNEL_73_", "RUST_PREBUILTS_")):
@@ -64,7 +64,7 @@ class KernelRules(unittest.TestCase):
                      if line.startswith(f"build {stamp} | "))
             outputs, inputs = edge.split(": ", 1)
             actual = set(outputs.split(" | ", 1)[1].split())
-            layout = (ROOT / DEVICE / "build/kernel_73.layout").read_text().splitlines()
+            layout = (DEVICE / "build/kernel_73.layout").read_text().splitlines()
             expected = {str(out / name.replace("vendor_boot/", "vendor_ramdisk/")) for name in layout}
             expected.update(str(stamp.parent / "dist" / name)
                             for name in ("Image", "dtbo.img", "dtb.img", "SHA256SUMS", "kernel.release"))
@@ -74,7 +74,7 @@ class KernelRules(unittest.TestCase):
 
     def test_source(self):
         inputs, commands = self.graph()
-        clang = re.search(r'^CLANG_VERSION="([^"]+)"', (ROOT / CONSTANTS).read_text(), re.M)[1]
+        clang = re.search(r'^CLANG_VERSION="([^"]+)"', (ROOT / CONSTANTS).read_text(), re.MULTILINE)[1]
         self.assertIn(str(CONSTANTS), inputs)
         self.assertIn(f"/clang-{clang}/bin/clang", inputs)
         self.assertIn(f"/clang-{clang}/bin", commands)
@@ -84,22 +84,48 @@ class KernelRules(unittest.TestCase):
         path = re.search(r'\bPATH="([^"]+)"', recipe)[1]
         for exe in ("make", "flex", "bison", "m4", "perl"):
             with self.subTest(exe=exe):
-                directory = "tools-lineage" if exe == "perl" else "build-tools"
-                binary = str(ROOT / "prebuilts" / directory / "linux-x86/bin" / exe)
+                binary = str(BIN / exe)
+                if exe == "perl":
+                    candidate = (ROOT / "prebuilts" / d / "linux-x86/bin/perl"
+                                 for d in ("build-tools", "kernel-build-tools", "tools-lineage"))
+                    binary = str(next(p for p in candidate if p.is_file()))
                 self.assertIn(binary, inputs)
                 self.assertEqual(shutil.which(exe, path=path), binary)
         self.assertIn(f'BISON_PKGDATADIR="{ROOT}/prebuilts/build-tools/common/bison"', recipe)
-        self.assertIn(f'PERL5LIB="{ROOT}/prebuilts/tools-lineage/common/perl-base"', recipe)
+        perl = Path(shutil.which("perl", path=path))
+        lib = perl.parents[2] / "common/perl-base"
+        self.assertIn(f'PERL5LIB="{lib if lib.is_dir() else ""}"', recipe)
         self.assertIn("--all", commands)
+        self.assertIn("HUMMER_THERMAL_PROFILE=", commands)
+        self.assertIn("--thermal-profile", commands)
+        self.assertIn("qcom", commands)
         self.assertNotIn("--cache ", commands)
+
+    def test_board_profile(self):
+        for cache in ("", "local-dist"):
+            inputs, commands = self.graph(cache=cache, extra="KERNEL_73_THERMAL_PROFILE := board")
+            self.assertIn("verify_hummer_dtb.py", inputs)
+            self.assertIn("/bin/fdtoverlay", inputs)
+            self.assertIn("/bin/fdtget", inputs)
+            self.assertIn("--thermal-profile", commands)
+            self.assertIn("board", commands)
+            self.assertNotIn("qcom", commands)
+            self.assertEqual("HUMMER_THERMAL_PROFILE=" in commands, not cache)
 
     def test_override(self):
         inputs, commands = self.graph(extra="KERNEL_73_VENDOR_DTC := /custom/bin/dtc")
         self.assertIn("/custom/bin/dtc", inputs)
         self.assertIn("/custom/bin/dtc", commands)
 
+    def test_perl_override(self):
+        inputs, commands = self.graph(extra="KERNEL_73_PERL_BIN := /custom/bin\n"
+                                            "KERNEL_73_PERL5LIB := /custom/lib")
+        self.assertIn("/custom/bin/perl", inputs)
+        self.assertNotIn("tools-lineage", commands)
+        self.assertIn("/custom/lib", commands)
+
     def test_cached(self):
-        inputs, commands = self.graph(cache="local-dist")
+        inputs, commands = self.graph(cache="local-dist", extra="KERNEL_73_PERL_BIN :=")
         self.assertIn("local-dist/SHA256SUMS", inputs)
         self.assertIn("--cache ", commands)
         self.assertNotIn("--all", commands)

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Run from the YAAP root after xsdc has generated the display configuration parser.
+# Run from the Android root after xsdc has generated the display configuration parser.
 set -euo pipefail
 umask 022
-d=device/oneplus/hummer
+d=$(cd "$(dirname "$0")/../.." && pwd -P)
 config=${1:-$d/configs/display/display_port_0.xml}
 out=${OUT_DIR:-out}/soong/.intermediates/frameworks/base/services/core/xsd/display-device-config
 f=$out/gen/java/com_android_server_display_config_xsdcgen.srcjar

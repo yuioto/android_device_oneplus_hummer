@@ -1,11 +1,10 @@
-;; QCOM/YAAP system_ext public sepolicy types not yet mapped in upstream 202504 compat.
+;; QCOM system_ext public sepolicy types not yet mapped in upstream 202504 compat.
 (type new_objects)
 (typeattribute new_objects)
 (typeattributeset new_objects
   ( new_objects
     dummy_type_meant_to_prevent_selinux_compilation_from_failing_when_system_ext_public_dir_has_nothing_but_attributes
     qsguard
-    turbo_adapter
     vendor_afp_prop
     vendor_bt_prop
     vendor_dataservice_app

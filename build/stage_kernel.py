@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """Validate and stage a consistent hummer kernel for Android image assembly."""
 import argparse
+import concurrent.futures
 import contextlib
 import filecmp
 import hashlib
@@ -133,6 +134,23 @@ def list_outputs(source):
         print(*contents(paths), sep="\n")
 
 
+def check_thermal_profile(args, source):
+    # A prebuilt package skipped the applied-tree checks in build_dtbs.sh.
+    import verify_hummer_dtb as dt
+
+    def check(pair):
+        soc, variant = pair
+        with tempfile.TemporaryDirectory() as temp:
+            tree = Path(temp) / "applied.dtb"
+            subprocess.run([args.fdtoverlay, "-i", source / "dtbs" / f"{soc}-soc.dtb",
+                            "-o", tree, source / "dtbs" / f"hummer-24811-{variant}.dtbo"], check=True)
+            dt.check_skin_sensor(dt.Tree(args.fdtget, tree), args.thermal_profile)
+
+    pairs = [(soc, board) for soc in ("sun", "sun-v2") for board in ("T0", "evb")]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        list(pool.map(check, pairs))
+
+
 def stage(args):
     sys.path.insert(0, str((args.modules / "build").resolve()))
     import pack_dist
@@ -154,6 +172,7 @@ def stage(args):
             verify_dist.verify(copy)
             swaps.append((copy, args.dist))
             source = copy
+            check_thermal_profile(args, source)
         paths, module_swaps = prepare_modules(stack, source, targets)
         validate_layout(paths, args.layout)
         swaps.extend(module_swaps)
@@ -192,6 +211,9 @@ def main():
                  "vendor", "stamp", "depfile"):
         parser.add_argument("--" + name, type=Path, required=name != "cache")
     parser.add_argument("--layout", type=Path, default=LAYOUT)
+    parser.add_argument("--thermal-profile", choices=("board", "qcom"), default="qcom")
+    parser.add_argument("--fdtget", default="fdtget")
+    parser.add_argument("--fdtoverlay", default="fdtoverlay")
     stage(parser.parse_args())
 
 

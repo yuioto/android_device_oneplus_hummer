@@ -4,10 +4,10 @@
 #
 # Proprietary vendor & odm blob inventory for OnePlus Ace 5 Pro (PKR110 / hummer / SM8750)
 # Baseline firmware: ColorOS 17 PKR110_17.0.0.101(CN01) (GRF Vendor API 202404 / QSSI 17)
-# Total verified entries: 5368 (64-bit + Hexagon DSP rfsa skels; source-built HALs & ColorOS bloat excluded)
+# Includes 64-bit libraries and Hexagon DSP rfsa skels.
 #
 
-# Audio (AudioReach / PAL / AGM) (378)
+# Audio (AudioReach / PAL / AGM)
 odm/etc/acdbdata/Audio_Parameter_Version.txt
 odm/etc/acdbdata/FTM/acdb_cal.acdb
 odm/etc/acdbdata/MOS/acdb_cal.acdb
@@ -179,7 +179,6 @@ odm/lib64/libOPAlgoCamGroupClassifier.so
 odm/lib64/libOPAlgoCamSinglePortrait.so
 odm/lib64/libaudiobinauralrecord.so;DISABLE_DEPS;DISABLE_CHECKELF
 odm/lib64/liboplus_audiox.so
-odm/lib64/liboprec_audrec.so
 odm/lib64/liboprec_audrec_wrapper.so
 odm/lib64/soundfx/libOplusSpatializerAidl.so
 vendor/bin/audioadsprpcd
@@ -303,6 +302,19 @@ vendor/lib64/soundfx/libquasar.so
 vendor/lib64/vendor.qti.hardware.agm-V1-ndk.so
 vendor/lib64/vendor.qti.hardware.pal-V1-ndk.so
 vendor/lib64/vendor.qti.hardware.paleventnotifier-V2-ndk.so
+
+# PKR110 audio HAL compatibility
+odm/etc/vintf/manifest/manifest_module_binaural_record.xml
+odm/etc/vintf/manifest/manifest_module_virtual_audio.xml
+odm/etc/vintf/manifest/manifest_oplus_virtualdevice_audio_aidl.xml
+odm/lib64/hw/libvirtualaudio.so
+odm/lib64/liboprec_audrec.so
+odm/lib64/vendor.oplus.hardware.virtual_device.audio-V1-ndk.so
+odm/lib64/vendor.oplus.hardware.virtual_device.audio-impl.so
+vendor/lib64/android.hardware.bluetooth.audio-impl.so;MODULE_SUFFIX=_hummer
+vendor/lib64/libaudioserviceexampleimpl.so;MODULE_SUFFIX=_hummer
+vendor/lib64/libaudioutils.so:vendor/lib64/libaudioutils_hummer.so
+vendor/lib64/libbluetooth_audio_session_aidl.so;MODULE_SUFFIX=_hummer
 
 # Biometrics (Optical UDFPS) (57)
 odm/bin/hw/vendor.oplus.hardware.biometrics.fingerprint@2.1-service_uff

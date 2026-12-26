@@ -41,12 +41,21 @@ def lib_fixup_vendor_suffix(lib: str, partition: str, *args, **kwargs):
     return f'{lib}_{partition}' if partition == 'vendor' else None
 
 
+def lib_fixup_hummer(lib: str, *args, **kwargs):
+    return f'{lib}_hummer'
+
+
 def lib_fixup_keep(lib: str, *args, **kwargs):
     return lib
 
 
 lib_fixups: lib_fixups_user_type = {
     **lib_fixups,
+    (
+        'android.hardware.bluetooth.audio-impl',
+        'libaudioserviceexampleimpl',
+        'libbluetooth_audio_session_aidl',
+    ): lib_fixup_hummer,
     (
         'libprotobuf-cpp-lite-21.12',
         'libprotobuf-cpp-full-21.12',
@@ -224,7 +233,6 @@ blob_fixups: blob_fixups_user_type = {
         ),
     (
         'vendor/lib64/hw/libaudiocorehal.qti.so',
-        'odm/lib64/hw/libvirtualaudio.so',
         'odm/lib64/libaudiobinauralrecord.so',
         'odm/lib64/soundfx/liboplusMssEffectsAidl.so',
     ): blob_fixup()
@@ -233,6 +241,13 @@ blob_fixups: blob_fixups_user_type = {
             'android.media.audio.common.types-V5-ndk.so',
         )
         .remove_needed('android.media.audio.common.types-V3-ndk.so'),
+    # The V2 OPLUS audio modules use the original StreamSwitcher C++ ABI.
+    'vendor/lib64/libaudioserviceexampleimpl.so': blob_fixup()
+        .replace_needed('libaudioutils.so', 'libaudioutils_hummer.so'),
+    'vendor/lib64/libaudioutils_hummer.so': blob_fixup()
+        .fix_soname(),
+    'odm/lib64/liboprec_audrec.so': blob_fixup()
+        .add_needed('libm.so'),
     'vendor/lib64/libwfdmmsrc_proprietary.so': blob_fixup()
         .replace_needed(
             'android.media.audio.common.types-V2-ndk.so',

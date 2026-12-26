@@ -15,7 +15,7 @@ import zipfile
 from pathlib import Path
 
 DEVICE = Path(__file__).resolve().parents[2]
-ANDROID = DEVICE.parents[2]
+ANDROID = Path(os.environ.get("ANDROID_BUILD_TOP", DEVICE.parents[2])).resolve()
 OUT = ANDROID / os.environ.get("OUT_DIR", "out")
 HOST = ANDROID / os.environ.get("ANDROID_HOST_OUT", OUT / "host/linux-x86") / "bin"
 sys.path.insert(0, str(DEVICE / "build"))
@@ -454,17 +454,37 @@ def readback(host, tmp, package, offset, manifest):
     print(f"Reconstructed and checked {len(manifest.partitions)} partitions")
 
 
+def target_files_dir(product, name, explicit=None):
+    if explicit is not None:
+        target = explicit
+    else:
+        root = product / "obj/PACKAGING/target_files_intermediates"
+        if name:
+            require(re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.-]*", name), "Invalid TARGET_PRODUCT")
+            target = root / f"{name}-target_files"
+        else:
+            candidates = [p for p in root.glob("*-target_files") if p.is_dir()]
+            require(len(candidates) == 1, "Select one target-files directory with --target-files or TARGET_PRODUCT")
+            target, = candidates
+    require((target / "META/misc_info.txt").is_file() and (target / "IMAGES").is_dir(),
+            f"Incomplete target files at {target}")
+    return target
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("package", type=Path)
+    parser.add_argument("--target-files", type=Path,
+                        help="Unpacked target files for this package, overriding TARGET_PRODUCT")
     parser.add_argument("--readback", action="store_true",
                         help="Rebuild every image from payload.bin with AOSP ota_extractor")
     args = parser.parse_args()
     package = args.package.resolve()
+    explicit = args.target_files.resolve() if args.target_files else None
     os.umask(0o022)
     os.chdir(ANDROID)
     product = ANDROID / os.environ.get("ANDROID_PRODUCT_OUT", OUT / "target/product/hummer")
-    target = product / "obj/PACKAGING/target_files_intermediates/yaap_hummer-target_files"
+    target = target_files_dir(product, os.environ.get("TARGET_PRODUCT"), explicit)
     props = fields((product / "system/build.prop").read_text())
     manifest, offset = payload_manifest(package, props)
     images = validate_partitions(manifest, target, ANDROID / "vendor/oneplus/hummer/radio")

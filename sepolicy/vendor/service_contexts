@@ -5,6 +5,10 @@
 # Vendor SEPolicy service_contexts for OPLUS ODM AIDL HALs (PKR110 / hummer)
 #
 
+android.hardware.audio.core.IModule/binaural_record                           u:object_r:hal_audio_service:s0
+android.hardware.audio.core.IModule/virtual                                   u:object_r:hal_audio_service:s0
+vendor.oplus.hardware.virtual_device.audio.IStatusProvider/default            u:object_r:hal_audio_service:s0
+
 vendor.oplus.hardware.biometrics.fingerprintpay.IFingerprintPay/default        u:object_r:hal_oplus_aidl_service:s0
 vendor.oplus.hardware.binaural_record.IBinauralRecordProviderFactory/default   u:object_r:hal_audio_service:s0
 vendor.oplus.hardware.camera_rfi.ICameraRfiService/default                     u:object_r:hal_oplus_aidl_service:s0

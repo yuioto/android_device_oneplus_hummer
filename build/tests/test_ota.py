@@ -25,6 +25,35 @@ class PayloadTest(unittest.TestCase):
         self.package = self.root / "update.zip"
         self.manifest = ota.DeltaArchiveManifest(block_size=4096)
 
+    def test_target_files_selection(self):
+        root = self.root / "obj/PACKAGING/target_files_intermediates"
+        first = root / "aosp_hummer-target_files"
+        other = root / "other_hummer-target_files"
+
+        def complete(path):
+            (path / "IMAGES").mkdir(parents=True)
+            (path / "META").mkdir()
+            (path / "META/misc_info.txt").write_text("build=yes")
+
+        with self.assertRaises(ValueError):
+            ota.target_files_dir(self.root, None)
+        complete(first)
+        (root / "spare-target_files.zip").touch()
+        self.assertEqual(ota.target_files_dir(self.root, None), first)
+        for bad in ("missing", "../aosp_hummer", "/absolute", "aosp*"):
+            with self.subTest(name=bad), self.assertRaises(ValueError):
+                ota.target_files_dir(self.root, bad)
+        other.mkdir()
+        with self.assertRaises(ValueError):
+            ota.target_files_dir(self.root, None)
+        with self.assertRaises(ValueError):
+            ota.target_files_dir(self.root, "other_hummer")
+        complete(other)
+        self.assertEqual(ota.target_files_dir(self.root, "other_hummer"), other)
+        self.assertEqual(ota.target_files_dir(self.root, "other_hummer", first), first)
+        with self.assertRaises(ValueError):
+            ota.target_files_dir(self.root, "other_hummer", root)
+
     def make_ota(self, offset_error=0, meta="", props="", corrupt=False):
         def b64(data):
             return base64.b64encode(hashlib.sha256(data).digest()).decode()
