@@ -8,10 +8,6 @@
 # This file is installed to /vendor/etc/init/init.hummer.rc so init auto-loads it on boot.
 #
 
-on post-fs-data
-    # Ensure WCN7850 WLAN cold-boot calibration triggers unconditionally
-    write /sys/kernel/cnss/fs_ready 1
-
 on boot
     # Awinic RichTap LRA haptic motor
     chown system system /dev/awinic_haptic

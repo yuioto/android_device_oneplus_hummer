@@ -14,13 +14,26 @@ prebuilt_etc {
     filename: "fstab.qcom",
     src: "etc/fstab.qcom",
     vendor_ramdisk: true,
-    relative_install_path: "first_stage_ramdisk",
 }
 
 prebuilt_etc {
     name: "init.hummer.rc",
     src: "etc/init.hummer.rc",
     sub_dir: "init",
+    vendor: true,
+}
+
+sh_binary {
+    name: "hummer_system_dlkm_modprobe",
+    src: "bin/system_dlkm_modprobe.sh",
+    filename_from_src: true,
+    vendor: true,
+}
+
+sh_binary {
+    name: "hummer_vendor_modprobe",
+    src: "bin/vendor_modprobe.sh",
+    filename_from_src: true,
     vendor: true,
 }
 

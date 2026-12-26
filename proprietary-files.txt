@@ -2622,10 +2622,8 @@ vendor/bin/shsusrd
 vendor/bin/slim_daemon
 vendor/bin/ssgtzd
 vendor/bin/ssr_setup
-vendor/bin/system_dlkm_modprobe.sh
 vendor/bin/time_daemon
 vendor/bin/tlpd
-vendor/bin/vendor_modprobe.sh
 vendor/bin/wdsdaemon
 vendor/bin/wfdhdcphalservice
 vendor/bin/wfdvndservice

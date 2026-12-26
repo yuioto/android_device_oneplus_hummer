@@ -138,8 +138,20 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     fstab.qcom \
     fstab.qcom.ramdisk \
+    hummer_system_dlkm_modprobe \
+    hummer_vendor_modprobe \
     init.hummer.rc \
     ueventd.hummer.rc
+
+# Qualcomm firmware mount points on the read-only vendor filesystem.
+PRODUCT_PACKAGES += \
+    vendor_bt_firmware_mountpoint \
+    vendor_dsp_mountpoint \
+    vendor_firmware_mnt_mountpoint
+
+# qcacld uses a chip-specific request_firmware() name before the generic fallback.
+PRODUCT_COPY_FILES += \
+    vendor/oneplus/hummer/proprietary/vendor/etc/wifi/peach_v2/WCNSS_qcom_cfg.ini:$(TARGET_COPY_OUT_VENDOR)/firmware/wlan/qca_cld/peach_v2/WCNSS_qcom_cfg.ini
 
 # Keylayout (Alert Slider AK09970) & DisplayDeviceConfig (BOE X2 AA590_P_3_A0020)
 PRODUCT_COPY_FILES += \
