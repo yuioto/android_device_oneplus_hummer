@@ -164,8 +164,11 @@ blob_fixups: blob_fixups_user_type = {
             '',
         )
         .regex_replace(
-            r'(?m)^([ \t]+)fallback_setting[ \t]*$',
-            r'\1: # Keep the current governor on unknown topologies',
+            # Release the boot-time idle restriction like all three Sun variants.
+            r'(?m)^([ \t]+)(?:fallback_setting|: # Keep the current governor on unknown topologies)[ \t]*$',
+            r'\1if [ -e /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled ]; then\n'
+            r'\1\techo N > /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled\n'
+            r'\1fi',
         ),
     (
         'vendor/bin/init.kernel.post_boot-sun_default_6_2.sh',
