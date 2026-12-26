@@ -94,9 +94,25 @@ bash "$tests/check_modprobe.sh" "$ANDROID_PRODUCT_OUT"
 bash "$tests/check_boot_init.sh"
 bash "$tests/check_kernel_vintf.sh"
 bash "$tests/check_display.sh"
+python3 -B "$tests/test_boot_fixups.py"
+python3 -B "$tests/test_cpu_policy.py"
+python3 -B "$tests/test_ota.py"
+packages=("$ANDROID_PRODUCT_OUT"/YAAP-*.zip)
+[[ ${#packages[@]} == 1 && -f ${packages[0]} ]] || exit 1
+target="$ANDROID_PRODUCT_OUT/obj/PACKAGING/target_files_intermediates/yaap_hummer-target_files"
+cert=$(sed -n 's/^default_system_dev_certificate=//p' "$target/META/misc_info.txt")
+[[ -n "$cert" && -f "$cert.x509.pem" ]] || exit 1
+"$ANDROID_HOST_OUT/bin/check_ota_package_signature" "$cert.x509.pem" "${packages[0]}" || exit 1
+python3 -B "$tests/check_ota.py" --readback "${packages[0]}"
 ```
+
+The CPU replay uses qemu-aarch64 and the Android shell from this build. The signature command verifies the package and its update payload with the local development certificate. The package check expects a full local A/B OTA and matching unzipped target files. Run it before starting another build. It checks the payload and firmware against the build inputs, unpacks the boot images and EROFS module partitions, and verifies the actual process group policy. The optional `--readback` step reconstructs every partition from the payload with AOSP's single-threaded extractor. Allow space for a second set of images in the output tree.
+
+AVB follows the platform defaults for each variant. The check rejects nonzero top-level flags in user and userdebug packages and verifies the descriptor chain against the keys carried in the images. Local development builds use test keys. AVB consistency alone establishes neither OEM trust nor suitability for installation.
+
+For an existing checkout, rerun the extraction step when the device's blob list or fixups change. The stock `cgroups.json` truncates the memory hierarchy above the per-process groups. Android supplies the controller definitions and foreground CPU weights. Qualcomm's Sun scripts still choose the governor for known topologies and apply the corresponding frequency and bus settings. If cpufreq is still probing, the selector keeps the active governor and lifts the same boot-time idle restriction as the Sun profiles when the control is available. Android's mmd owns zram0.
 
 ## Status
 
-- **Build & verification**: Full YAAP `seventeen` (`android-17.0.0_r1` / `cp2a`) A/B OTA package (`boot`, `dtbo`, `init_boot`, `vendor_boot`, `recovery`, `system`, `system_dlkm`, `system_ext`, `product`, `vendor`, `vendor_dlkm`, `odm`, `vbmeta*`, plus 30 matched stock A/B firmware partitions) builds cleanly with passing VINTF, SEPolicy (`sepolicy_neverallows`, `sepolicy_test`, `treble_sepolicy_tests`, 120/120 vendor/odm HALs labeled), `host_init_verifier`, and ELF dependency checks.
-- **Offline bringup completed**: Curated stock `vendor`/`odm`/`product` properties, complete SM8750 `ueventd.rc` (incl. `firmware_directories`), `/vendor/etc/init/init.hummer.rc`, BOE X2 `AA590_P_3_A0020` `DisplayDeviceConfig` + HBM calibration, optical UDFPS `UdfpsExtension` (`0x41000033` / `0x41000005`), Alert Slider `KeyHandler` + `tri-state-key-calibrate`, and native SM8750 + OPLUS ODM SEPolicy. Real-device boot and peripheral regression will proceed once bootloader unlock is available.
+- **Build coverage** includes the full YAAP `seventeen` (`android-17.0.0_r1` / `cp2a`) A/B OTA package (`boot`, `dtbo`, `init_boot`, `vendor_boot`, `recovery`, `system`, `system_dlkm`, `system_ext`, `product`, `vendor`, `vendor_dlkm`, `odm`, `vbmeta*`, plus 30 matched stock A/B firmware partitions). Checks cover VINTF, SEPolicy (`sepolicy_neverallows`, `sepolicy_test`, `treble_sepolicy_tests`, 120/120 vendor/odm HALs labeled), `host_init_verifier`, and ELF dependency checks.
+- **Device configuration** includes curated stock `vendor`/`odm`/`product` properties, complete SM8750 `ueventd.rc` (incl. `firmware_directories`), `/vendor/etc/init/init.hummer.rc`, BOE X2 `AA590_P_3_A0020` `DisplayDeviceConfig` + HBM calibration, optical UDFPS `UdfpsExtension` (`0x41000033` / `0x41000005`), Alert Slider `KeyHandler` + `tri-state-key-calibrate`, and native SM8750 + OPLUS ODM SEPolicy. Real-device boot and peripheral regression will proceed once bootloader unlock is available.
