@@ -4,6 +4,8 @@
 import os
 from pathlib import Path
 import re
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -78,6 +80,16 @@ class KernelRules(unittest.TestCase):
         self.assertIn(f"/clang-{clang}/bin", commands)
         self.assertIn("/kernel-build-tools/linux-x86/bin/dtc", commands)
         self.assertIn("/bin/rustc", inputs)
+        recipe = shlex.split(commands.splitlines()[0])[2]
+        path = re.search(r'\bPATH="([^"]+)"', recipe)[1]
+        for exe in ("make", "flex", "bison", "m4", "perl"):
+            with self.subTest(exe=exe):
+                directory = "tools-lineage" if exe == "perl" else "build-tools"
+                binary = str(ROOT / "prebuilts" / directory / "linux-x86/bin" / exe)
+                self.assertIn(binary, inputs)
+                self.assertEqual(shutil.which(exe, path=path), binary)
+        self.assertIn(f'BISON_PKGDATADIR="{ROOT}/prebuilts/build-tools/common/bison"', recipe)
+        self.assertIn(f'PERL5LIB="{ROOT}/prebuilts/tools-lineage/common/perl-base"', recipe)
         self.assertIn("--all", commands)
         self.assertNotIn("--cache ", commands)
 
@@ -92,6 +104,8 @@ class KernelRules(unittest.TestCase):
         self.assertIn("--cache ", commands)
         self.assertNotIn("--all", commands)
         self.assertNotIn("/bin/bindgen", inputs)
+        self.assertNotIn("/bin/make", inputs)
+        self.assertNotIn("/bin/perl", inputs)
 
 
 if __name__ == "__main__":

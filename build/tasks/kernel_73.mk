@@ -30,6 +30,8 @@ KERNEL_73_RUST_BIN ?= $(if $(RUST_PREBUILTS_VERSION),$(KERNEL_73_RUST_ROOT)/$(RU
 KERNEL_73_RUST_BIN := $(strip $(KERNEL_73_RUST_BIN))
 KERNEL_73_KBT_BIN ?= $(abspath prebuilts/kernel-build-tools/linux-x86/bin)
 KERNEL_73_VENDOR_DTC ?= $(KERNEL_73_KBT_BIN)/dtc
+KERNEL_73_HOST_BIN := $(abspath prebuilts/build-tools/linux-x86/bin)
+KERNEL_73_TOOLS_BIN := $(abspath prebuilts/tools-lineage/linux-x86/bin)
 KERNEL_73_OPENSSL ?= prebuilts/build-tools/linux-x86/bin/openssl
 KERNEL_73_JOBS ?= 5
 KBUILD_BUILD_USER ?= yuioto
@@ -66,6 +68,7 @@ else
 KERNEL_73_TOOLS := $(addprefix $(HOST_OUT_EXECUTABLES)/,bindgen fdtoverlay fdtoverlaymerge fdtget fdtput)
 $(KERNEL_73_STAMP): $(KERNEL_73_BUILD_SCRIPT) $(KERNEL_73_CONSTANTS) $(KERNEL_73_TOOLS) $(KERNEL_73_VENDOR_DTC) \
     $(KERNEL_73_KBT_BIN)/mkdtboimg $(KERNEL_73_KBT_BIN)/depmod \
+    $(addprefix $(KERNEL_73_HOST_BIN)/,make flex bison m4) $(KERNEL_73_TOOLS_BIN)/perl \
     $(KERNEL_73_CLANG_DIR)/bin/clang $(KERNEL_73_RUST_BIN)/rustc
 endif
 
@@ -74,7 +77,9 @@ $(KERNEL_73_STAMP):
 ifeq ($(strip $(TARGET_KERNEL_DIST_CACHE)),)
 	@echo "=== [hummer] Building ACK 7.3, OOT drivers and device trees ==="
 	$(hide) umask 022 && env \
-		PATH="$(KERNEL_73_CLANG_DIR)/bin:$(KERNEL_73_RUST_BIN):$$PATH" \
+		PATH="$(KERNEL_73_CLANG_DIR)/bin:$(KERNEL_73_RUST_BIN):$(KERNEL_73_HOST_BIN):$(KERNEL_73_TOOLS_BIN):$(KERNEL_73_KBT_BIN):$$PATH" \
+		BISON_PKGDATADIR="$(abspath prebuilts/build-tools/common/bison)" \
+		PERL5LIB="$(abspath prebuilts/tools-lineage/common/perl-base)" \
 		ROOT="$(abspath .)" PREBUILTS="$(abspath prebuilts)" \
 		CLANG_BIN="$(KERNEL_73_CLANG_DIR)/bin" LIBCLANG_PATH="$(KERNEL_73_CLANG_DIR)/lib" \
 		RUST_BIN="$(KERNEL_73_RUST_BIN)" \
