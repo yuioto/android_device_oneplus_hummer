@@ -25,10 +25,16 @@ namespace aidl::android::hardware::health {
 struct IHealth {
     enum { STATUS_UNKNOWN = 3 };
 };
+enum class BatteryCapacityLevel { UNKNOWN, CRITICAL, LOW, NORMAL, HIGH, FULL };
 struct HealthInfo {
+    static constexpr int BATTERY_CHARGE_TIME_TO_FULL_NOW_SECONDS_UNSUPPORTED = -1;
     int32_t batteryCurrentMicroamps;
     int32_t batteryCurrentAverageMicroamps;
     int32_t maxChargingCurrentMicroamps;
+    bool batteryPresent = true;
+    int batteryLevel = 85;
+    BatteryCapacityLevel batteryCapacityLevel = BatteryCapacityLevel::NORMAL;
+    int64_t batteryChargeTimeToFullNowSeconds = 0;
 };
 class Health {
   public:
@@ -38,6 +44,10 @@ class Health {
     virtual ndk::ScopedAStatus getCurrentNowMicroamps(int32_t* out) {
         *out = error ? 0 : raw;
         return {error};
+    }
+    HealthInfo updated(HealthInfo info) {
+        UpdateHealthInfo(&info);
+        return info;
     }
     HealthInfo snapshot() {
         HealthInfo info{raw, 0, 2500000};
@@ -68,6 +78,22 @@ int main() {
         assert(snapshot.batteryCurrentMicroamps == out);
         assert(snapshot.batteryCurrentAverageMicroamps == 0);
         assert(snapshot.maxChargingCurrentMicroamps == 2500000);
+    }
+    using Level = BatteryCapacityLevel;
+    for (int percent = 0; percent <= 100; ++percent) {
+        HealthInfo input{};
+        input.batteryLevel = percent;
+        input.batteryCapacityLevel = percent == 0 ? Level::CRITICAL : Level::NORMAL;
+        auto updated = base.updated(input);
+        assert(updated.batteryLevel == percent);
+        assert(updated.batteryCapacityLevel == (percent == 100 ? Level::FULL : input.batteryCapacityLevel));
+        assert(updated.batteryChargeTimeToFullNowSeconds == (percent == 100 ? 0 : -1));
+        input.batteryChargeTimeToFullNowSeconds = 720;
+        assert(base.updated(input).batteryChargeTimeToFullNowSeconds == (percent == 100 ? 0 : 720));
+        input.batteryChargeTimeToFullNowSeconds = -1;
+        assert(base.updated(input).batteryChargeTimeToFullNowSeconds == -1);
+        input.batteryPresent = false;
+        assert(base.updated(input).batteryCapacityLevel == input.batteryCapacityLevel);
     }
     base.raw = INT32_MIN;
     assert(base.getCurrentNowMicroamps(&out).code == IHealth::STATUS_UNKNOWN && out == 0);

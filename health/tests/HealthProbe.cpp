@@ -9,6 +9,7 @@
 
 #include "HummerHealth.h"
 
+using aidl::android::hardware::health::BatteryCapacityLevel;
 using aidl::android::hardware::health::BpHealth;
 using aidl::android::hardware::health::HealthInfo;
 using aidl::android::hardware::health::HummerHealth;
@@ -27,12 +28,20 @@ int main() {
     REQUIRE(getuid() == 65534 && statfs("/data/tmp", &fs) == 0 && fs.f_type == TMPFS_MAGIC);
     TemporaryFile now("/data/tmp"), avg("/data/tmp"), level("/data/tmp"), full("/data/tmp");
     REQUIRE(now.fd >= 0 && avg.fd >= 0 && level.fd >= 0 && full.fd >= 0);
+    TemporaryFile present("/data/tmp"), capacity("/data/tmp"), estimate("/data/tmp");
+    REQUIRE(present.fd >= 0 && capacity.fd >= 0 && estimate.fd >= 0);
     auto config = std::make_unique<healthd_config>();
     ::android::hardware::health::InitHealthdConfig(config.get());
     config->batteryCurrentNowPath = android::String8(now.path);
     config->batteryCurrentAvgPath = android::String8(avg.path);
     config->batteryCapacityPath = android::String8(level.path);
     config->batteryFullChargePath = android::String8(full.path);
+    config->batteryPresentPath = android::String8(present.path);
+    config->batteryCapacityLevelPath = android::String8(capacity.path);
+    config->batteryChargeTimeToFullNowPath = android::String8(estimate.path);
+    REQUIRE(android::base::WriteStringToFile("1\n", present.path));
+    REQUIRE(android::base::WriteStringToFile("Normal\n", capacity.path));
+    REQUIRE(android::base::WriteStringToFile("0\n", estimate.path));
     REQUIRE(android::base::WriteStringToFile("120000\n", avg.path));
     REQUIRE(android::base::WriteStringToFile("52\n", level.path));
     REQUIRE(android::base::WriteStringToFile("6100000\n", full.path));
@@ -70,6 +79,39 @@ int main() {
     REQUIRE(!status.isOk() && status.getExceptionCode() == EX_UNSUPPORTED_OPERATION);
     HealthInfo info;
     REQUIRE(client->getHealthInfo(&info).isOk() && info.batteryCurrentMicroamps == 0);
+
+    using Level = BatteryCapacityLevel;
+    static constexpr auto noEstimate =
+        HealthInfo::BATTERY_CHARGE_TIME_TO_FULL_NOW_SECONDS_UNSUPPORTED;
+    static constexpr struct {
+        int percent;
+        const char* reported;
+        int seconds;
+        Level expected;
+        int remaining;
+    } samples[] = {
+        {52, "Normal", 0, Level::NORMAL, noEstimate},
+        {52, "Normal", 1800, Level::NORMAL, 1800},
+        {100, "Normal", 0, Level::FULL, 0},
+        {100, "Normal", 120, Level::FULL, 0},
+        {99, "Normal", 0, Level::NORMAL, noEstimate},
+        {0, "Critical", 0, Level::CRITICAL, noEstimate},
+        {2, "Low", 3200, Level::LOW, 3200},
+        {95, "High", 30, Level::HIGH, 30},
+        {100, "Full", 0, Level::FULL, 0},
+        {15, "Unknown", 0, Level::UNKNOWN, 0},
+    };
+    for (const auto& test : samples) {
+        REQUIRE(android::base::WriteStringToFile(std::to_string(test.percent) + "\n", level.path));
+        REQUIRE(android::base::WriteStringToFile(std::string(test.reported) + "\n", capacity.path));
+        REQUIRE(
+            android::base::WriteStringToFile(std::to_string(test.seconds) + "\n", estimate.path));
+        REQUIRE(client->getHealthInfo(&info).isOk());
+        REQUIRE(info.batteryPresent && info.batteryLevel == test.percent);
+        REQUIRE(info.batteryCapacityLevel == test.expected);
+        REQUIRE(info.batteryChargeTimeToFullNowSeconds == test.remaining);
+    }
+    printf("PKR110_VM health time_to_full=%zu\n", std::size(samples));
     printf(
         "PKR110_VM health AIDL v%d current=%d overflow=2 invalid=1 average=120000 capacity=52 "
         "full=6100000\n",
