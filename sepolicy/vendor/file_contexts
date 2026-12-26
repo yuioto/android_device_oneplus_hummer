@@ -22,6 +22,7 @@
 /data/vendor/fingerprint_ori(/.*)?                              u:object_r:vendor_fingerprint_data_file:s0
 
 # Vendor HAL & helper binaries
+/(vendor|system/vendor)/bin/hw/android\.hardware\.health-service\.hummer  u:object_r:hal_health_default_exec:s0
 /vendor/bin/hw/android\.hardware\.power-service-qti             u:object_r:hal_power_default_exec:s0
 /vendor/bin/tri-state-key-calibrate                             u:object_r:vendor_tri_state_key_calibrate_exec:s0
 

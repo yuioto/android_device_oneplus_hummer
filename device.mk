@@ -107,8 +107,8 @@ PRODUCT_PACKAGES += \
 
 # Health & Charger (AOSP AIDL)
 PRODUCT_PACKAGES += \
-    android.hardware.health-service.example \
-    android.hardware.health-service.example_recovery
+    android.hardware.health-service.hummer \
+    android.hardware.health-service.hummer_recovery
 
 # Power (QTI AIDL)
 PRODUCT_PACKAGES += \
