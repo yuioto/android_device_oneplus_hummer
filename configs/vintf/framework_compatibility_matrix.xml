@@ -510,4 +510,101 @@
             <instance>default</instance>
         </interface>
     </hal>
+
+    <!-- Hummer uses a custom 7.3 kernel on Android 17, which ships matrices through 6.18.
+         Keep this device-only floor separate from AOSP GKI and HAL levels. -->
+    <kernel version="7.3.0">
+        <config>
+            <key>CONFIG_ANDROID_BINDER_IPC_RUST</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_ARM64_4K_PAGES</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_BPF_SYSCALL</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_CGROUP_BPF</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_DM_DEFAULT_KEY</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_DM_USER</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_DM_VERITY</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_EROFS_FS</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_EROFS_FS_ZIP</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_F2FS_FS</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_FS_ENCRYPTION</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_FS_VERITY</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_FW_LOADER_USER_HELPER</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_IKCONFIG_PROC</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_MEMCG</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_MODVERSIONS</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_MODULES</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_MODULE_SIG</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_PSI</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_SECURITY_SELINUX</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_SWAP</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_USERFAULTFD</key>
+            <value type="tristate">y</value>
+        </config>
+        <config>
+            <key>CONFIG_ZRAM_BACKEND_LZ4</key>
+            <value type="tristate">y</value>
+        </config>
+    </kernel>
 </compatibility-matrix>
