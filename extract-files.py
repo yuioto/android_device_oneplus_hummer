@@ -131,14 +131,52 @@ def use_android_zram(ctx, file, file_path, *args, **kwargs):
         path.write_text(prefix + marker + fixed)
 
 
+def use_android_cgroups(ctx, file, file_path, *args, **kwargs):
+    # Android mounts memcg v2. ACK's CPU controller has no WALT extensions.
+    path = Path(file_path)
+    text = path.read_text()
+    fixed = re.sub(
+        r'(?m)^[ \t]*(?:'
+        r'# (?:Create cgroup mount point for memory|update scheduler tunables)|'
+        r'(?:mkdir|write|chown root system|chmod 0660) /sys/fs/cgroup/memory/bg'
+        r'(?:/(?:memory\.swappiness|memory\.move_charge_at_immigrate|tasks))?(?: [^\n]+)?|'
+        r'write /proc/sys/kernel/sched_boost [01]|'
+        r'write /dev/cpuctl/(?:foreground|background|top-app)/cpu\.uclamp\.'
+        r'(?:sched_boost_no_override|colocate) [01]'
+        r')\n', '', text,
+    )
+    if text != fixed:
+        path.write_text(fixed)
+
+
 blob_fixups: blob_fixups_user_type = {
-    'vendor/etc/init/hw/init.qti.kernel.rc': blob_fixup().call(enable_firmware_requests),
+    'vendor/etc/init/hw/init.qcom.rc': blob_fixup().call(use_android_cgroups),
+    'vendor/etc/init/hw/init.qti.kernel.rc': blob_fixup()
+        .call(enable_firmware_requests)
+        .call(use_android_cgroups),
     'vendor/bin/init.kernel.post_boot-memory.sh': blob_fixup().call(use_android_zram),
     # Do not trigger the debug powersave fallback when cpufreq is still probing.
     'vendor/bin/init.kernel.post_boot-sun.sh': blob_fixup()
+        # Retain system/core/rootdir's shares for foreground and top-app.
+        .regex_replace(
+            r'(?m)^(?:#config (?:fg and top|sstop and ssfg) cpu shares|'
+            r'echo [0-9]+ > /dev/cpuctl/(?:top-app|foreground|sstop|ssfg)/cpu\.shares)\n',
+            '',
+        )
         .regex_replace(
             r'(?m)^([ \t]+)fallback_setting[ \t]*$',
             r'\1: # Keep the current governor on unknown topologies',
+        ),
+    (
+        'vendor/bin/init.kernel.post_boot-sun_default_6_2.sh',
+        'vendor/bin/init.kernel.post_boot-sun_6_1.sh',
+        'vendor/bin/init.kernel.post_boot-sun_5_2.sh',
+    ): blob_fixup()
+        .regex_replace(
+            r'(?m)^([ \t]*)((?:echo 1 > |chown system system )'
+            r'(/proc/(?:sys/kernel/sched_pelt_multiplier|oplus_cl/cl_glthread|'
+            r'oplus_scheduler/sched_assist/silver_perf_core)))$',
+            r'\1if [ -e \3 ]; then \2; fi',
         ),
     'vendor/etc/init/hw/init.qti.kernel.target.rc': blob_fixup().call(order_firmware_actions),
     'vendor/etc/init/hw/init.target.rc': blob_fixup().call(order_firmware_actions, charger=True),

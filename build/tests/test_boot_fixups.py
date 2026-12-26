@@ -87,6 +87,37 @@ class BootFixups(unittest.TestCase):
             with self.subTest(text=bad), self.assertRaises(ValueError):
                 transform("use_android_zram", bad)
 
+    def test_ack_task_controllers(self):
+        # The stock descriptor caps v2 memory at apps/, above uid_*/pid_*.
+        files = (DEVICE / "proprietary-files.txt").read_text().splitlines()
+        self.assertNotIn("vendor/etc/cgroups.json", files)
+        root = "/sys/fs/cgroup/memory/bg"
+        legacy = (
+            f"    mkdir {root} 0750 root system\n"
+            f"    write {root}/memory.swappiness 140\n"
+            f"    write {root}/memory.move_charge_at_immigrate 1\n"
+            f"    chown root system {root}/tasks\n"
+            f"    chmod 0660 {root}/tasks\n"
+            "    write /proc/sys/kernel/sched_boost 1\n"
+            "    write /dev/cpuctl/foreground/cpu.uclamp.sched_boost_no_override 1\n"
+            "    write /dev/cpuctl/top-app/cpu.uclamp.colocate 1\n"
+        )
+        valid = (
+            "    write /dev/cpuctl/top-app/cpu.uclamp.min 0\n"
+            "    write /dev/cpuctl/foreground/cpu.uclamp.max max\n"
+            "    write /sys/fs/cgroup/memory/bg/memory.low 8192\n"
+            "    write /sys/fs/cgroup/memory/bga/tasks 123\n"
+            "    write /proc/sys/vm/swappiness 100\n"
+        )
+        self.assertEqual(transform("use_android_cgroups", legacy + valid), valid)
+        for rc in ("init.qcom.rc", "init.qti.kernel.rc"):
+            with self.subTest(rc=rc):
+                text = (VENDOR / "etc/init/hw" / rc).read_text()
+                self.assertNotIn(root, text)
+                self.assertNotIn("cpu.uclamp.colocate", text)
+                self.assertNotIn("sched_boost", text)
+                self.assertEqual(transform("use_android_cgroups", text), text)
+
     def test_extracted_boot_actions(self):
         for name, fixup, charger in (
             ("etc/init/hw/init.qti.kernel.rc", "enable_firmware_requests", False),

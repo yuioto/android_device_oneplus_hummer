@@ -17,7 +17,7 @@ for part in system system_ext product vendor odm; do
            "--property-contexts=$root/etc/selinux/${context}_property_contexts")
 done
 "$host/host_init_verifier" "${args[@]}"
-for script in init.qti.kernel.rc init.qti.kernel.target.rc init.target.rc; do
+for script in init.qcom.rc init.qti.kernel.rc init.qti.kernel.target.rc init.target.rc; do
     "$host/host_init_verifier" -p "$vendor/etc/passwd" \
         --property-contexts="$vendor/etc/selinux/vendor_property_contexts" \
         "$vendor/etc/init/hw/$script"
