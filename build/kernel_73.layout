@@ -106,6 +106,7 @@ vendor_boot/lib/modules/clk-qcom.ko
 vendor_boot/lib/modules/clk-rpmh.ko
 vendor_boot/lib/modules/clk-scmi.ko
 vendor_boot/lib/modules/cmd-db.ko
+vendor_boot/lib/modules/cpu_hotplug.ko
 vendor_boot/lib/modules/crm-v2.ko
 vendor_boot/lib/modules/dcvs_fp.ko
 vendor_boot/lib/modules/deferred-free-helper.ko
@@ -239,6 +240,7 @@ vendor_boot/lib/modules/stub-regulator.ko
 vendor_boot/lib/modules/sync_fence.ko
 vendor_boot/lib/modules/synx-driver.ko
 vendor_boot/lib/modules/tcsrcc-sun.ko
+vendor_boot/lib/modules/thermal_pause.ko
 vendor_boot/lib/modules/ucsi_qti_glink.ko
 vendor_boot/lib/modules/ufcs_class.ko
 vendor_boot/lib/modules/ufs-qcom.ko
@@ -344,6 +346,7 @@ vendor_dlkm/lib/modules/qti_cpufreq_cdev.ko
 vendor_dlkm/lib/modules/qti_devfreq_cdev.ko
 vendor_dlkm/lib/modules/qti_qmi_cdev.ko
 vendor_dlkm/lib/modules/qti_qmi_sensor_v2.ko
+vendor_dlkm/lib/modules/qti_userspace_cdev.ko
 vendor_dlkm/lib/modules/rmnet_aps.ko
 vendor_dlkm/lib/modules/rmnet_core.ko
 vendor_dlkm/lib/modules/rmnet_ctl.ko
