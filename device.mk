@@ -9,7 +9,6 @@ DEVICE_PATH := device/oneplus/hummer
 
 # Shipping API level (launched on Android 15 / API 35, GRF Vendor API 202404)
 PRODUCT_SHIPPING_API_LEVEL := 35
-PRODUCT_OTA_ENFORCE_VINTF_KERNEL_REQUIREMENTS := false
 PRODUCT_ENABLE_UFFD_GC := true
 
 # Virtual A/B with LZ4 userspace snapshots (matching stock cow_version=3 / lz4)
