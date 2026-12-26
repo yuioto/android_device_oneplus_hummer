@@ -202,12 +202,7 @@ TARGET_ODM_PROP += $(DEVICE_PATH)/odm.prop
 TARGET_PRODUCT_PROP += $(DEVICE_PATH)/product.prop
 
 # SEPolicy (QCOM SM8750 vendor sepolicy baseline + PKR110 OPLUS/ODM additions)
-ifneq ($(wildcard device/qcom/sepolicy_vndr/sm8750/SEPolicy.mk),)
 include device/qcom/sepolicy_vndr/sm8750/SEPolicy.mk
-else
-TARGET_SEPOLICY_DIR := pineapple
-include device/qcom/sepolicy_vndr/sm8650/SEPolicy.mk
-endif
 BOARD_VENDOR_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/vendor
 SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/private
 
