@@ -213,3 +213,6 @@ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/private
 
 # Include proprietary vendor board config (generated via extract-files.py)
 -include vendor/oneplus/hummer/BoardConfigVendor.mk
+
+# Product-specific policy and board options live in the product branch.
+-include $(DEVICE_PATH)/BoardConfigRom.mk
