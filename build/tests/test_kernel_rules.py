@@ -1,0 +1,98 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Ask the Android Kati and Ninja binaries to expand both hummer kernel modes."""
+import os
+from pathlib import Path
+import re
+import subprocess
+import tempfile
+import unittest
+
+DEVICE = Path("device/oneplus/hummer")
+ROOT = Path(__file__).resolve().parents[5]
+BIN = ROOT / "prebuilts/build-tools/linux-x86/bin"
+ACK = Path("kernel/oneplus/sm8750")
+CONSTANTS = ACK / "bazel/constants.scl"
+MAKEFILE = r"""
+SHELL := /bin/bash
+TARGET_DEVICE := hummer
+TARGET_OUT_INTERMEDIATES := $(OUT)/obj
+HOST_OUT_EXECUTABLES := out/host/linux-x86/bin
+TARGET_KERNEL_SOURCE := kernel/oneplus/sm8750
+TARGET_KERNEL_MODULES_SOURCE := $(TARGET_KERNEL_SOURCE)-modules
+TARGET_KERNEL_DT_SOURCE := $(TARGET_KERNEL_SOURCE)-devicetrees
+BOARD_PREBUILT_DTBOIMAGE := $(TARGET_OUT_INTERMEDIATES)/KERNEL_73_BUILD/dist/dtbo.img
+TARGET_OUT_SYSTEM_DLKM := $(OUT)/system_dlkm
+TARGET_OUT_VENDOR_DLKM := $(OUT)/vendor_dlkm
+TARGET_VENDOR_RAMDISK_OUT := $(OUT)/vendor_ramdisk
+INSTALLED_KERNEL_TARGET := $(OUT)/kernel
+INSTALLED_DTBIMAGE_TARGET := $(OUT)/dtb.img
+INSTALLED_DTBOIMAGE_TARGET := $(OUT)/dtbo.img
+INTERNAL_VENDOR_RAMDISK_TARGET := $(OUT)/vendor_ramdisk.cpio
+INSTALLED_FILES_FILE_SYSTEM_DLKM := $(OUT)/system_dlkm.txt
+INSTALLED_FILES_FILE_VENDOR_DLKM := $(OUT)/vendor_dlkm.txt
+INSTALLED_SYSTEM_DLKMIMAGE_TARGET := $(OUT)/system_dlkm.img
+INSTALLED_VENDOR_DLKMIMAGE_TARGET := $(OUT)/vendor_dlkm.img
+system_dlkmimage_intermediates := $(OUT)/obj/system_dlkm
+vendor_dlkmimage_intermediates := $(OUT)/obj/vendor_dlkm
+vendor_ramdisk_intermediates := $(OUT)/obj/vendor_ramdisk
+$(INSTALLED_DTBOIMAGE_TARGET): $(BOARD_PREBUILT_DTBOIMAGE)
+	cp -f $< $@
+include device/oneplus/hummer/build/tasks/kernel_73.mk
+"""
+
+
+class KernelRules(unittest.TestCase):
+    def graph(self, cache="", extra=""):
+        with tempfile.TemporaryDirectory() as tmp:
+            out = Path(tmp)
+            mk = out / "test.mk"
+            mk.write_text(f"OUT := {out}\nTARGET_KERNEL_DIST_CACHE := {cache}\n{extra}\n" + MAKEFILE)
+            env = os.environ.copy()
+            for key in list(env):
+                if key.startswith(("KERNEL_73_", "RUST_PREBUILTS_")):
+                    del env[key]
+            subprocess.run([BIN / "ckati", "--ninja", f"--ninja_dir={out}", "--ninja_suffix=-test",
+                            "-f", mk, "kernel_73"], check=True, cwd=ROOT, env=env)
+            ninja = out / "build-test.ninja"
+            cmds = subprocess.check_output([BIN / "ninja", "-f", ninja, "-t", "commands", "kernel_73"],
+                                           text=True, cwd=ROOT, env=env)
+            stamp = out / "obj/KERNEL_73_BUILD/kernel_73.stamp"
+            edge, = (line for line in ninja.read_text().splitlines()
+                     if line.startswith(f"build {stamp} | "))
+            outputs, inputs = edge.split(": ", 1)
+            actual = set(outputs.split(" | ", 1)[1].split())
+            layout = (ROOT / DEVICE / "build/kernel_73.layout").read_text().splitlines()
+            expected = {str(out / name.replace("vendor_boot/", "vendor_ramdisk/")) for name in layout}
+            expected.update(str(stamp.parent / "dist" / name)
+                            for name in ("Image", "dtbo.img", "dtb.img", "SHA256SUMS", "kernel.release"))
+            self.assertSetEqual(actual, expected)
+            self.assertIn("stage_kernel.py", cmds)
+            return inputs, cmds
+
+    def test_source(self):
+        inputs, commands = self.graph()
+        clang = re.search(r'^CLANG_VERSION="([^"]+)"', (ROOT / CONSTANTS).read_text(), re.M)[1]
+        self.assertIn(str(CONSTANTS), inputs)
+        self.assertIn(f"/clang-{clang}/bin/clang", inputs)
+        self.assertIn(f"/clang-{clang}/bin", commands)
+        self.assertIn("/kernel-build-tools/linux-x86/bin/dtc", commands)
+        self.assertIn("/bin/rustc", inputs)
+        self.assertIn("--all", commands)
+        self.assertNotIn("--cache ", commands)
+
+    def test_override(self):
+        inputs, commands = self.graph(extra="KERNEL_73_VENDOR_DTC := /custom/bin/dtc")
+        self.assertIn("/custom/bin/dtc", inputs)
+        self.assertIn("/custom/bin/dtc", commands)
+
+    def test_cached(self):
+        inputs, commands = self.graph(cache="local-dist")
+        self.assertIn("local-dist/SHA256SUMS", inputs)
+        self.assertIn("--cache ", commands)
+        self.assertNotIn("--all", commands)
+        self.assertNotIn("/bin/bindgen", inputs)
+
+
+if __name__ == "__main__":
+    unittest.main()
