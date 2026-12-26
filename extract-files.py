@@ -155,6 +155,16 @@ blob_fixups: blob_fixups_user_type = {
         .call(enable_firmware_requests)
         .call(use_android_cgroups),
     'vendor/bin/init.kernel.post_boot-memory.sh': blob_fixup().call(use_android_zram),
+    # Use the board name only while socinfo has no ID for the post-boot selector.
+    'vendor/bin/init.kernel.post_boot.sh': blob_fixup()
+        .regex_replace(
+            r'(?m)^case "\$platformid" in\n\t"618"\|"639"\)',
+            'case "${platformid:-$(getprop ro.board.platform)}" in\n\t"618"|"639"|"sun")',
+        )
+        .regex_replace(
+            r'(?m)^if \[ \$version_mode != "release" \]; then$',
+            'if [ -n "$version_mode" ] && [ "$version_mode" != "release" ]; then',
+        ),
     # Do not trigger the debug powersave fallback when cpufreq is still probing.
     'vendor/bin/init.kernel.post_boot-sun.sh': blob_fixup()
         # Retain system/core/rootdir's shares for foreground and top-app.
