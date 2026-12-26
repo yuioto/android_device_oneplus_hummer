@@ -291,8 +291,16 @@ class PayloadTest(unittest.TestCase):
             ota.check_zram_kernel(dict(config, CONFIG_ZRAM_BACKEND_LZO="y"), load)
 
     def test_sun_profiles(self):
+        props = self.root / "build.prop"
+        props.write_text("ro.board.platform=sun\nro.soc.model=SM8750\nro.bionic.arch=arm64\n"
+                         "ro.bionic.cpu_variant=oryon\ndalvik.vm.isa.arm64.variant=oryon\n")
         scripts = self.root / "bin"
         scripts.mkdir()
+        dispatch = scripts / "init.kernel.post_boot.sh"
+        dispatch.write_text('case "${platformid:-$(getprop ro.board.platform)}" in\n'
+                            '\t"618"|"639"|"sun")\n\t# Sun\n'
+                            '\t/vendor/bin/sh /vendor/bin/init.kernel.post_boot-sun.sh 2\n\t;;\nesac\n'
+                            'if [ -n "$version_mode" ] && [ "$version_mode" != "release" ]; then\n:\nfi\n')
         idle = "echo N > /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled"
         parsed = "setprop vendor.post_boot.parsed 1"
         variants = scripts / "init.kernel.post_boot-sun.sh"
@@ -309,6 +317,11 @@ class PayloadTest(unittest.TestCase):
         with patch("builtins.print"):
             ota.check_sun_boot(self.root)
         for path, start, change in (
+            (props, "platform=sun", "platform="), (props, "SM8750", "unknown"),
+            (props, "arch=arm64", "arch=arm"), (props, "cpu_variant=oryon", "cpu_variant=generic"),
+            (props, "arm64.variant=oryon", "arm64.variant=generic"),
+            (dispatch, "getprop ro.board.platform", "false"), (dispatch, '|"sun"', ''),
+            (dispatch, "-n", "-z"), (dispatch, "sun.sh 2", "sun.sh 1"),
             (variants, idle, f"# {idle}"), (variants, idle, f"fallback_setting\n{idle}"),
             (variants, "sun_6_1", "sun_5_2"), (profile, "echo", "# echo"),
             (profile, parsed, f"# {parsed}"), (profile, idle, f"# {idle}"),
