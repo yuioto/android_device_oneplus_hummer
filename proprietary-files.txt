@@ -177,7 +177,6 @@ odm/lib64/libOPAlgoCamFaceBeautyCap.so
 odm/lib64/libOPAlgoCamFaceRestore.so
 odm/lib64/libOPAlgoCamGroupClassifier.so
 odm/lib64/libOPAlgoCamSinglePortrait.so
-odm/lib64/libaudiobinauralrecord.so;DISABLE_DEPS;DISABLE_CHECKELF
 odm/lib64/liboplus_audiox.so
 odm/lib64/liboprec_audrec_wrapper.so
 odm/lib64/soundfx/libOplusSpatializerAidl.so
@@ -269,14 +268,11 @@ vendor/lib64/btaudio_offload_if.so
 vendor/lib64/camera/components/com.qti.stats.roimixer.so
 vendor/lib64/camera/components/com.qti.stats.roimixerlib.so
 vendor/lib64/hw/android.hardware.bluetooth.audio-impl-qti.so
-vendor/lib64/hw/android.hardware.bluetooth.audio_sw.so;DISABLE_DEPS;DISABLE_CHECKELF
 vendor/lib64/hw/audio.bluetooth_qti.default.so
 vendor/lib64/hw/audio/libQnnHtp.so;MODULE_SUFFIX=_audio
 vendor/lib64/hw/audio/libQnnHtpV79Skel.so
 vendor/lib64/hw/audio/libQnnHtpV79Stub.so;MODULE_SUFFIX=_audio
 vendor/lib64/hw/audio/libQnnSystem.so;MODULE_SUFFIX=_audio
-vendor/lib64/hw/libaudiocorehal.default.so;DISABLE_DEPS;DISABLE_CHECKELF
-vendor/lib64/hw/libaudiocorehal.qti.so;DISABLE_DEPS;DISABLE_CHECKELF
 vendor/lib64/hw/libaudioeffecthal.qti.so
 vendor/lib64/hw/vendor.qti.hardware.bluetooth_audio@2.0-impl.so
 vendor/lib64/hw/vendor.qti.hardware.bluetooth_audio@2.1-impl.so
@@ -307,14 +303,18 @@ vendor/lib64/vendor.qti.hardware.paleventnotifier-V2-ndk.so
 odm/etc/vintf/manifest/manifest_module_binaural_record.xml
 odm/etc/vintf/manifest/manifest_module_virtual_audio.xml
 odm/etc/vintf/manifest/manifest_oplus_virtualdevice_audio_aidl.xml
-odm/lib64/hw/libvirtualaudio.so
+odm/lib64/hw/libvirtualaudio.so;EXTRACT_ONLY
+odm/lib64/libaudiobinauralrecord.so;EXTRACT_ONLY
 odm/lib64/liboprec_audrec.so
 odm/lib64/vendor.oplus.hardware.virtual_device.audio-V1-ndk.so
 odm/lib64/vendor.oplus.hardware.virtual_device.audio-impl.so
-vendor/lib64/android.hardware.bluetooth.audio-impl.so;MODULE_SUFFIX=_hummer
-vendor/lib64/libaudioserviceexampleimpl.so;MODULE_SUFFIX=_hummer
+vendor/lib64/android.hardware.bluetooth.audio-impl.so:vendor/lib64/android.hardware.bluetooth.audio-impl_hummer.so
+vendor/lib64/hw/android.hardware.bluetooth.audio_sw.so;EXTRACT_ONLY
+vendor/lib64/hw/libaudiocorehal.default.so;EXTRACT_ONLY
+vendor/lib64/hw/libaudiocorehal.qti.so;EXTRACT_ONLY
+vendor/lib64/libaudioserviceexampleimpl.so:vendor/lib64/libaudioserviceexampleimpl_hummer.so;EXTRACT_ONLY
 vendor/lib64/libaudioutils.so:vendor/lib64/libaudioutils_hummer.so
-vendor/lib64/libbluetooth_audio_session_aidl.so;MODULE_SUFFIX=_hummer
+vendor/lib64/libbluetooth_audio_session_aidl.so:vendor/lib64/libbluetooth_audio_session_aidl_hummer.so
 
 # Biometrics (Optical UDFPS) (57)
 odm/bin/hw/vendor.oplus.hardware.biometrics.fingerprint@2.1-service_uff

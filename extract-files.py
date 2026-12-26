@@ -41,21 +41,12 @@ def lib_fixup_vendor_suffix(lib: str, partition: str, *args, **kwargs):
     return f'{lib}_{partition}' if partition == 'vendor' else None
 
 
-def lib_fixup_hummer(lib: str, *args, **kwargs):
-    return f'{lib}_hummer'
-
-
 def lib_fixup_keep(lib: str, *args, **kwargs):
     return lib
 
 
 lib_fixups: lib_fixups_user_type = {
     **lib_fixups,
-    (
-        'android.hardware.bluetooth.audio-impl',
-        'libaudioserviceexampleimpl',
-        'libbluetooth_audio_session_aidl',
-    ): lib_fixup_hummer,
     (
         'libprotobuf-cpp-lite-21.12',
         'libprotobuf-cpp-full-21.12',
@@ -231,20 +222,27 @@ blob_fixups: blob_fixups_user_type = {
             'android.hardware.graphics.common-V5-ndk.so',
             'android.hardware.graphics.common-V7-ndk.so',
         ),
+    # Keep the original StreamSwitcher and Bluetooth V4 ABI private to the OPLUS plug-ins.
     (
-        'vendor/lib64/hw/libaudiocorehal.qti.so',
+        'odm/lib64/hw/libvirtualaudio.so',
         'odm/lib64/libaudiobinauralrecord.so',
-        'odm/lib64/soundfx/liboplusMssEffectsAidl.so',
+        'vendor/lib64/hw/android.hardware.bluetooth.audio_sw.so',
+        'vendor/lib64/hw/libaudiocorehal.default.so',
+        'vendor/lib64/hw/libaudiocorehal.qti.so',
     ): blob_fixup()
-        .replace_needed(
-            'android.media.audio.common.types-V4-ndk.so',
-            'android.media.audio.common.types-V5-ndk.so',
-        )
-        .remove_needed('android.media.audio.common.types-V3-ndk.so'),
-    # The V2 OPLUS audio modules use the original StreamSwitcher C++ ABI.
-    'vendor/lib64/libaudioserviceexampleimpl.so': blob_fixup()
-        .replace_needed('libaudioutils.so', 'libaudioutils_hummer.so'),
-    'vendor/lib64/libaudioutils_hummer.so': blob_fixup()
+        .replace_needed('libaudioserviceexampleimpl.so', 'libaudioserviceexampleimpl_hummer.so'),
+    'vendor/lib64/libaudioserviceexampleimpl_hummer.so': blob_fixup()
+        .fix_soname()
+        .replace_needed('libaudioutils.so', 'libaudioutils_hummer.so')
+        .replace_needed('android.hardware.bluetooth.audio-impl.so', 'android.hardware.bluetooth.audio-impl_hummer.so')
+        .replace_needed('libbluetooth_audio_session_aidl.so', 'libbluetooth_audio_session_aidl_hummer.so'),
+    'vendor/lib64/android.hardware.bluetooth.audio-impl_hummer.so': blob_fixup()
+        .fix_soname()
+        .replace_needed('libbluetooth_audio_session_aidl.so', 'libbluetooth_audio_session_aidl_hummer.so'),
+    (
+        'vendor/lib64/libaudioutils_hummer.so',
+        'vendor/lib64/libbluetooth_audio_session_aidl_hummer.so',
+    ): blob_fixup()
         .fix_soname(),
     'odm/lib64/liboprec_audrec.so': blob_fixup()
         .add_needed('libm.so'),
