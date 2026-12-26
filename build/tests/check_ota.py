@@ -324,7 +324,18 @@ def shell_lines(path):
 
 
 def check_sun_boot(vendor):
+    props = fields((vendor / "build.prop").read_text())
+    for key, value in (("ro.board.platform", "sun"), ("ro.soc.model", "SM8750"),
+                       ("ro.bionic.arch", "arm64"), ("ro.bionic.cpu_variant", "oryon"),
+                       ("dalvik.vm.isa.arm64.variant", "oryon")):
+        require(props.get(key) == value, f"Unexpected {key} for hummer")
     scripts = vendor / "bin"
+    dispatcher = shell_lines(scripts / "init.kernel.post_boot.sh")
+    require('case "${platformid:-$(getprop ro.board.platform)}" in\n'
+            '"618"|"639"|"sun")\n/vendor/bin/sh /vendor/bin/init.kernel.post_boot-sun.sh 2\n;;' in dispatcher,
+            "Missing Sun post-boot dispatch when socinfo is unavailable")
+    require('if [ -n "$version_mode" ] && [ "$version_mode" != "release" ]; then' in dispatcher.splitlines(),
+            "Missing engineering property guard")
     selector = shell_lines(scripts / "init.kernel.post_boot-sun.sh")
     idle = "echo N > /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled"
     fallback = re.search(r"(?ms)^\*\)(.*?)^;;", selector)
@@ -342,7 +353,7 @@ def check_sun_boot(vendor):
                     f"Missing schedutil for policy{cpu} on {suffix}")
         require(idle in profile and "setprop vendor.post_boot.parsed 1" in profile,
                 f"Incomplete post-boot profile {suffix}")
-    print("Verified Sun CPU profiles and idle release")
+    print("Verified SM8750 Oryon runtime, Sun CPU profiles and idle release")
 
 
 def check_firmware(vendor):
