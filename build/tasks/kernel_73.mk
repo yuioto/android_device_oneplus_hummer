@@ -37,6 +37,8 @@ KERNEL_73_PERL_BIN ?= $(patsubst %/perl,%,$(firstword $(wildcard \
     $(abspath prebuilts/tools-lineage/linux-x86/bin/perl))))
 KERNEL_73_PERL5LIB ?= $(wildcard $(abspath $(KERNEL_73_PERL_BIN)/../../common/perl-base))
 KERNEL_73_OPENSSL ?= prebuilts/build-tools/linux-x86/bin/openssl
+# Match android.hardware.thermal-service.qti selected by device.mk.
+KERNEL_73_THERMAL_PROFILE ?= qcom
 KERNEL_73_JOBS ?= 5
 KBUILD_BUILD_USER ?= yuioto
 KBUILD_BUILD_HOST ?= yukire
@@ -64,7 +66,8 @@ $(KERNEL_73_STAMP): .KATI_IMPLICIT_OUTPUTS := $(KERNEL_73_INSTALLED) \
     $(KERNEL_73_DIST_DIR)/SHA256SUMS $(KERNEL_73_DIST_DIR)/kernel.release
 $(KERNEL_73_STAMP): .KATI_DEPFILE := $(KERNEL_73_STAMP).d
 $(KERNEL_73_STAMP): $(KERNEL_73_STAGE) $(dir $(KERNEL_73_STAGE))boot_modules.py $(KERNEL_73_LAYOUT) $(KERNEL_73_OPENSSL) \
-    $(addprefix $(TARGET_KERNEL_MODULES_SOURCE)/build/,pack_dist.py verify_dist.py gki_signing.py)
+    $(addprefix $(TARGET_KERNEL_MODULES_SOURCE)/build/,pack_dist.py verify_dist.py verify_hummer_dtb.py gki_signing.py) \
+    $(addprefix $(HOST_OUT_EXECUTABLES)/,fdtoverlay fdtget)
 
 ifneq ($(strip $(TARGET_KERNEL_DIST_CACHE)),)
 $(KERNEL_73_STAMP): $(TARGET_KERNEL_DIST_CACHE)/SHA256SUMS
@@ -72,7 +75,7 @@ else
 ifeq ($(strip $(KERNEL_73_PERL_BIN)),)
 $(error Set KERNEL_73_PERL_BIN to the directory containing the Android build Perl)
 endif
-KERNEL_73_TOOLS := $(addprefix $(HOST_OUT_EXECUTABLES)/,bindgen fdtoverlay fdtoverlaymerge fdtget fdtput)
+KERNEL_73_TOOLS := $(addprefix $(HOST_OUT_EXECUTABLES)/,bindgen fdtoverlaymerge fdtput)
 $(KERNEL_73_STAMP): $(KERNEL_73_BUILD_SCRIPT) $(KERNEL_73_CONSTANTS) $(KERNEL_73_TOOLS) $(KERNEL_73_VENDOR_DTC) \
     $(KERNEL_73_KBT_BIN)/mkdtboimg $(KERNEL_73_KBT_BIN)/depmod \
     $(addprefix $(KERNEL_73_HOST_BIN)/,make flex bison m4) $(KERNEL_73_PERL_BIN)/perl \
@@ -95,7 +98,7 @@ ifeq ($(strip $(TARGET_KERNEL_DIST_CACHE)),)
 		DT="$(abspath $(TARGET_KERNEL_DT_SOURCE))" KOUT="$(KERNEL_73_BUILD_ROOT_ABS)/ack-7.3" \
 		MOUT="$(KERNEL_73_BUILD_ROOT_ABS)/modules" DTBOUT="$(KERNEL_73_BUILD_ROOT_ABS)/dtbs" \
 		DIST="$(abspath $(KERNEL_73_DIST_DIR))" KBT_BIN="$(KERNEL_73_KBT_BIN)" \
-		VENDOR_DTC="$(abspath $(KERNEL_73_VENDOR_DTC))" \
+		VENDOR_DTC="$(abspath $(KERNEL_73_VENDOR_DTC))" HUMMER_THERMAL_PROFILE="$(KERNEL_73_THERMAL_PROFILE)" \
 		FDTGET="$(abspath $(HOST_OUT_EXECUTABLES)/fdtget)" FDTPUT="$(abspath $(HOST_OUT_EXECUTABLES)/fdtput)" \
 		FDTOVERLAY="$(abspath $(HOST_OUT_EXECUTABLES)/fdtoverlay)" \
 		FDTOVERLAYMERGE="$(abspath $(HOST_OUT_EXECUTABLES)/fdtoverlaymerge)" \
@@ -107,6 +110,9 @@ ifeq ($(strip $(TARGET_KERNEL_DIST_CACHE)),)
 endif
 	$(hide) umask 022 && KERNEL_OPENSSL="$(abspath $(KERNEL_73_OPENSSL))" python3 -B "$(KERNEL_73_STAGE)" \
 		$(if $(strip $(TARGET_KERNEL_DIST_CACHE)),--cache "$(TARGET_KERNEL_DIST_CACHE)",) \
+		--thermal-profile "$(KERNEL_73_THERMAL_PROFILE)" \
+		--fdtget "$(abspath $(HOST_OUT_EXECUTABLES)/fdtget)" \
+		--fdtoverlay "$(abspath $(HOST_OUT_EXECUTABLES)/fdtoverlay)" \
 		--dist "$(KERNEL_73_DIST_DIR)" --core "$(TARGET_KERNEL_SOURCE)" \
 		--modules "$(TARGET_KERNEL_MODULES_SOURCE)" --dt "$(TARGET_KERNEL_DT_SOURCE)" \
 		--system "$(TARGET_OUT_SYSTEM_DLKM)" --vendor "$(TARGET_OUT_VENDOR_DLKM)" \

@@ -120,6 +120,9 @@ class PackageTests(unittest.TestCase):
         kernel = top / "kernel/oneplus"
         self.args = Namespace(
             cache=Path(os.environ["TEST_KERNEL_DIST"]).resolve(), dist=base / "dist",
+            thermal_profile=os.environ.get("TEST_THERMAL_PROFILE", "qcom"),
+            fdtget=top / "out/host/linux-x86/bin/fdtget",
+            fdtoverlay=top / "out/host/linux-x86/bin/fdtoverlay",
             layout=stage.LAYOUT, system=base / "system", vendor=base / "vendor",
             ramdisk=base / "vendor_ramdisk", stamp=base / "stamp", depfile=base / "stamp.d",
             core=kernel / "sm8750", dt=kernel / "sm8750-devicetrees",
@@ -173,6 +176,15 @@ class PackageTests(unittest.TestCase):
             self.assertEqual(set(chain), vd.closure(modules, name) & set(names))
             self.assertEqual(chain, sorted(set(chain), key=names.index))
         self.assertFalse((self.args.dist / "Image").samefile(self.args.cache / "Image"))
+
+    def test_wrong_thermal_profile(self):
+        self.args.thermal_profile = "board" if self.args.thermal_profile == "qcom" else "qcom"
+        with self.assertRaisesRegex(ValueError, "unexpected skin trips"):
+            self.run_stage()
+        self.assertFalse(self.args.stamp.exists())
+        self.assertFalse(self.args.dist.exists())
+        for path in self.paths:
+            self.assertEqual((path / "stale.ko").read_bytes(), b"old")
 
     def test_layout_failure_before_publish(self):
         layout = self.args.stamp.parent / "bad.layout"

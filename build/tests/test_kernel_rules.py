@@ -96,7 +96,21 @@ class KernelRules(unittest.TestCase):
         lib = perl.parents[2] / "common/perl-base"
         self.assertIn(f'PERL5LIB="{lib if lib.is_dir() else ""}"', recipe)
         self.assertIn("--all", commands)
+        self.assertIn("HUMMER_THERMAL_PROFILE=", commands)
+        self.assertIn("--thermal-profile", commands)
+        self.assertIn("qcom", commands)
         self.assertNotIn("--cache ", commands)
+
+    def test_board_profile(self):
+        for cache in ("", "local-dist"):
+            inputs, commands = self.graph(cache=cache, extra="KERNEL_73_THERMAL_PROFILE := board")
+            self.assertIn("verify_hummer_dtb.py", inputs)
+            self.assertIn("/bin/fdtoverlay", inputs)
+            self.assertIn("/bin/fdtget", inputs)
+            self.assertIn("--thermal-profile", commands)
+            self.assertIn("board", commands)
+            self.assertNotIn("qcom", commands)
+            self.assertEqual("HUMMER_THERMAL_PROFILE=" in commands, not cache)
 
     def test_override(self):
         inputs, commands = self.graph(extra="KERNEL_73_VENDOR_DTC := /custom/bin/dtc")
