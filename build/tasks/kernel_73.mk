@@ -18,7 +18,9 @@ KERNEL_73_FILES := $(file <$(KERNEL_73_LAYOUT))
 # Track the compiler specified by this ACK checkout. Android release trees can
 # ship an older Rust toolchain, exposed through their stable rustfmt symlink.
 KERNEL_73_CONSTANTS := $(TARGET_KERNEL_SOURCE)/bazel/constants.scl
-kernel-73-version = $(subst ",,$(patsubst $(1)=%,%,$(filter $(1)=%,$(file <$(KERNEL_73_CONSTANTS)))))
+# Kati only supports file reads while parsing, before recipe expansion.
+KERNEL_73_CONSTANT_VALUES := $(file <$(KERNEL_73_CONSTANTS))
+kernel-73-version = $(subst ",,$(patsubst $(1)=%,%,$(filter $(1)=%,$(KERNEL_73_CONSTANT_VALUES))))
 KERNEL_73_CLANG_DIR ?= $(abspath prebuilts/clang/host/linux-x86/clang-$(call kernel-73-version,CLANG_VERSION))
 KERNEL_73_RUST_ROOT := $(abspath $(or $(RUST_PREBUILTS_BASE),prebuilts/rust-toolchain)/linux-x86)
 KERNEL_73_ACK_RUST := $(KERNEL_73_RUST_ROOT)/$(call kernel-73-version,RUSTC_VERSION)/bin
