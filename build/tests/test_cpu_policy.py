@@ -13,9 +13,13 @@ SYSTEM = TOP / "out/target/product/hummer/system"
 VENDOR = TOP / "vendor/oneplus/hummer/proprietary/vendor"
 
 
+def android_shell():
+    return ["qemu-aarch64", "-E", f"LD_LIBRARY_PATH={SYSTEM}/lib64/bootstrap",
+            SYSTEM / "bin/bootstrap/linker64", SYSTEM / "bin/sh"]
+
+
 def simulate(script, policies, initial="schedutil", cluster_id=True):
-    shell = ["qemu-aarch64", "-E", f"LD_LIBRARY_PATH={SYSTEM}/lib64/bootstrap",
-             SYSTEM / "bin/bootstrap/linker64", SYSTEM / "bin/sh"]
+    shell = android_shell()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         for number, (cpus, cluster) in policies.items():
@@ -49,6 +53,50 @@ class CpuPolicy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.script = (VENDOR / "bin/init.kernel.post_boot-sun.sh").read_text()
+
+    def test_android_owns_foreground_weights(self):
+        self.assertNotRegex(self.script, r"/dev/cpuctl/(?:foreground|top-app|ssfg|sstop)/cpu\.shares")
+
+    def test_optional_scheduler_interfaces(self):
+        paths = (
+            "/proc/sys/kernel/sched_pelt_multiplier",
+            "/proc/oplus_cl/cl_glthread",
+            "/proc/oplus_scheduler/sched_assist/silver_perf_core",
+        )
+        for suffix in ("default_6_2", "6_1", "5_2"):
+            with self.subTest(suffix=suffix), tempfile.TemporaryDirectory() as tmp:
+                variant = VENDOR / f"bin/init.kernel.post_boot-sun_{suffix}.sh"
+                content = variant.read_text()
+                self.assertIn("if [ -d /proc/sys/walt ]; then", content)
+                self.assertIn('echo "schedutil" > ', content)
+                self.assertIn("setprop vendor.post_boot.parsed 1", content)
+                calls = [line for line in content.splitlines() if any(p in line for p in paths)]
+                self.assertTrue(any(paths[0] in line for line in calls))
+                for line in calls:
+                    path, = [p for p in paths if p in line]
+                    self.assertRegex(line, rf"^\s*if \[ -e {re.escape(path)} \]; then .*; fi$")
+                script = "\n".join(calls).replace("chown system system ", "echo group > ")
+                for i, path in enumerate(paths):
+                    script = script.replace(path, f"node{i}")
+                if "/" in script:
+                    raise ValueError("unmocked external operation")
+                root = Path(tmp)
+                for available in (False, True):
+                    writes = {}
+                    if available:
+                        for i, path in enumerate(paths):
+                            if path in content:
+                                node = root / f"node{i}"
+                                node.touch()
+                                writes[node] = "group" if i == 1 else "1"
+                    result = subprocess.run([*android_shell(), "-c", script], cwd=root,
+                                            capture_output=True, text=True, check=True,
+                                            env={"PATH": "/usr/bin:/bin"}, timeout=10)
+                    # qemu-user starts the linker outside Android's /linkerconfig.
+                    errors = [line for line in result.stderr.splitlines()
+                              if 'failed to find generated linker configuration' not in line]
+                    self.assertEqual(errors, [])
+                    self.assertEqual({p: p.read_text().strip() for p in root.iterdir()}, writes)
 
     def test_vendor_variants(self):
         for first, second in ((6, 2), (6, 1), (5, 2)):

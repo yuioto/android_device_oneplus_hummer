@@ -2641,7 +2641,6 @@ vendor/etc/SDS_trial_license_SM8735.pfm
 vendor/etc/apdr.conf
 vendor/etc/bpf/qmsUidStats.o
 vendor/etc/card-defs.xml
-vendor/etc/cgroups.json
 vendor/etc/chre/mtk/mt6993/oplus_continuity_dx5.napp_header
 vendor/etc/chre/qcom/sm8750/oplus_continuity_sm8750.napp_header
 vendor/etc/chre/qcom/sm8850/oplus_continuity_sm8850.napp_header
