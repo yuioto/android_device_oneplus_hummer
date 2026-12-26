@@ -54,6 +54,63 @@ lib_fixups: lib_fixups_user_type = {
 }
 
 
+def enable_firmware_requests(ctx, file, file_path, *args, **kwargs):
+    # PAS autostarts the DSPs as soon as vendor.modprobe loads the driver.
+    path = Path(file_path)
+    lines = path.read_text().splitlines(keepends=True)
+    commands = [line.strip() for line in lines]
+    loader = 'write /proc/sys/kernel/firmware_config/force_sysfs_fallback 1'
+    start = 'start vendor.modprobe'
+    if commands.count(loader) != 1 or commands.count(start) != 1:
+        raise ValueError('review Qualcomm firmware loader and module ordering')
+    first, last = sorted((commands.index(start), commands.index(loader)))
+    if any(cmd.startswith(('on ', 'service ')) for cmd in commands[first:last]):
+        raise ValueError('firmware loader and vendor.modprobe use different init actions')
+    if commands[first] == start:
+        lines.insert(first, lines.pop(last))
+        path.write_text(''.join(lines))
+
+
+def order_firmware_actions(ctx, file, file_path, *, charger=False, **kwargs):
+    # ueventd retries missing requests until init receives firmware_mounts_complete.
+    path = Path(file_path)
+    original = text = path.read_text()
+    wait = '    wait_for_prop vendor.all.modules.ready 1\n'
+    if charger:
+        mount = '    mount_all /vendor/etc/charger_fw_fstab.qti --early\n'
+        init = 'on init && property:ro.boot.mode=charger\n'
+        mode = '    write /sys/kernel/cnss/charger_mode 1\n'
+        ready = '        wait /sys/kernel/cnss/fs_ready\n'
+        if any(text.count(cmd) != 1 for cmd in (
+            init, mount, mode, ready, '        write /sys/kernel/cnss/fs_ready 1\n',
+        )):
+            raise ValueError('review Sun charger and Wi-Fi cold boot actions')
+        changes = (
+            (init + wait + mount, init + mount + '    trigger firmware_mounts_complete\n'),
+            (mode, '    wait /sys/kernel/cnss/charger_mode\n' + mode),
+            # A charger-only start must not start calibration or require /data.
+            ('    on property:ro.boot.product.vendor.sku=sun\n',
+             'on boot\n        # Reset charger mode before normal WLAN calibration.\n'),
+            (ready, ready + '        write /sys/kernel/cnss/charger_mode 0\n'),
+        )
+    else:
+        changes = ((
+            'on post-fs-data\n' + wait,
+            'on early-boot && property:init.svc.vendor.modprobe=running\n'
+            '    wait_for_prop init.svc.vendor.modprobe stopped\n',
+        ),)
+    for before, after in changes:
+        if text.count(after) == 1 and text.count(before) == after.count(before):
+            continue
+        if text.count(before) != 1 or after in text:
+            raise ValueError(f'review firmware init ordering in {file_path}')
+        text = text.replace(before, after)
+    if wait in text:
+        raise ValueError(f'early module wait still present in {file_path}')
+    if text != original:
+        path.write_text(text)
+
+
 def use_android_zram(ctx, file, file_path, *args, **kwargs):
     # Keep vendor VM and storage tuning. Only mmd_setup may initialize zram0.
     path = Path(file_path)
@@ -75,6 +132,7 @@ def use_android_zram(ctx, file, file_path, *args, **kwargs):
 
 
 blob_fixups: blob_fixups_user_type = {
+    'vendor/etc/init/hw/init.qti.kernel.rc': blob_fixup().call(enable_firmware_requests),
     'vendor/bin/init.kernel.post_boot-memory.sh': blob_fixup().call(use_android_zram),
     # Do not trigger the debug powersave fallback when cpufreq is still probing.
     'vendor/bin/init.kernel.post_boot-sun.sh': blob_fixup()
@@ -82,6 +140,8 @@ blob_fixups: blob_fixups_user_type = {
             r'(?m)^([ \t]+)fallback_setting[ \t]*$',
             r'\1: # Keep the current governor on unknown topologies',
         ),
+    'vendor/etc/init/hw/init.qti.kernel.target.rc': blob_fixup().call(order_firmware_actions),
+    'vendor/etc/init/hw/init.target.rc': blob_fixup().call(order_firmware_actions, charger=True),
     'odm/lib64/libsensorbridge.so': blob_fixup()
         .replace_needed(
             'android.hardware.sensors-V2-ndk.so',
