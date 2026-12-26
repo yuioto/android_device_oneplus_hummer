@@ -1,7 +1,5 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Replay the extracted Sun CPU selector using Android mksh and fake sysfs."""
-import os
 import re
 import subprocess
 import tempfile
@@ -18,10 +16,14 @@ def android_shell():
             SYSTEM / "bin/bootstrap/linker64", SYSTEM / "bin/sh"]
 
 
-def simulate(script, policies, initial="schedutil", cluster_id=True):
+def simulate(script, policies, initial="schedutil", cluster_id=True, has_lpm=True):
     shell = android_shell()
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
+        disabled = root / "cpu/qcom_lpm/parameters/sleep_disabled"
+        disabled.parent.mkdir(parents=True)
+        if has_lpm:
+            disabled.write_text("1\n")
         for number, (cpus, cluster) in policies.items():
             policy = root / f"cpu/cpufreq/policy{number}"
             policy.mkdir(parents=True)
@@ -45,8 +47,9 @@ def simulate(script, policies, initial="schedutil", cluster_id=True):
         result = subprocess.run([*shell, "-c", script, "selector", "2"], cwd=root,
                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
                                 capture_output=True, text=True, check=True, timeout=10)
-        return result.stdout, [p.read_text().strip() for p in
-                               sorted(root.glob("cpu/cpufreq/*/scaling_governor"))]
+        governors = [p.read_text().strip() for p in
+                     sorted(root.glob("cpu/cpufreq/*/scaling_governor"))]
+        return result.stdout, governors, disabled.read_text().strip() if disabled.exists() else None
 
 
 class CpuPolicy(unittest.TestCase):
@@ -70,6 +73,8 @@ class CpuPolicy(unittest.TestCase):
                 self.assertIn("if [ -d /proc/sys/walt ]; then", content)
                 self.assertIn('echo "schedutil" > ', content)
                 self.assertIn("setprop vendor.post_boot.parsed 1", content)
+                self.assertIn("echo N > /sys/devices/system/cpu/qcom_lpm/parameters/sleep_disabled",
+                              content)
                 calls = [line for line in content.splitlines() if any(p in line for p in paths)]
                 self.assertTrue(any(paths[0] in line for line in calls))
                 for line in calls:
@@ -101,11 +106,13 @@ class CpuPolicy(unittest.TestCase):
     def test_vendor_variants(self):
         for first, second in ((6, 2), (6, 1), (5, 2)):
             with self.subTest(first=first, second=second):
-                out, governors = simulate(self.script, {
+                out, governors, disabled = simulate(self.script, {
                     0: (range(first), 0), first: (range(first, first + second), 1)})
                 self.assertIn(f"CPU topology: {first}_{second}", out)
                 self.assertIn(f"_{first}_{second}.sh", out)
                 self.assertEqual(governors, ["schedutil", "schedutil"])
+                # The chosen vendor script owns this write in the normal path.
+                self.assertEqual(disabled, "1")
 
     def test_incomplete_policies_preserve_governor(self):
         for initial in ("schedutil", "performance"):
@@ -117,9 +124,18 @@ class CpuPolicy(unittest.TestCase):
                 (True, {0: (range(4), 0), 6: (range(6, 8), 1)}),
             ):
                 with self.subTest(initial=initial, clusters=clusters, policies=policies):
-                    out, governors = simulate(self.script, policies, initial, clusters)
+                    out, governors, disabled = simulate(self.script, policies, initial, clusters)
                     self.assertNotIn("selected ", out)
                     self.assertEqual(governors, [initial] * len(policies))
+                    self.assertEqual(disabled, "N")
+
+    def test_no_policies(self):
+        for present in (True, False):
+            with self.subTest(present=present):
+                out, governors, disabled = simulate(self.script, {}, has_lpm=present)
+                self.assertNotIn("selected ", out)
+                self.assertEqual(governors, [])
+                self.assertEqual(disabled, "N" if present else None)
 
 
 if __name__ == "__main__":
