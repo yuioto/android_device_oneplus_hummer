@@ -22,6 +22,20 @@ class HummerHealth final : public Health {
     void UpdateHealthInfo(HealthInfo* info) override {
         Health::UpdateHealthInfo(info);
         convertCurrent(&info->batteryCurrentMicroamps);
+        if (!info->batteryPresent) return;
+
+        // Oplus reports Normal for every nonzero capacity, including 100%.
+        if (info->batteryCapacityLevel == BatteryCapacityLevel::NORMAL && info->batteryLevel == 100) {
+            info->batteryCapacityLevel = BatteryCapacityLevel::FULL;
+        }
+
+        // Until the vendor estimator supplies a value, let BatteryStats estimate the time.
+        auto& seconds = info->batteryChargeTimeToFullNowSeconds;
+        if (info->batteryCapacityLevel == BatteryCapacityLevel::FULL) {
+            if (seconds > 0) seconds = 0;
+        } else if (seconds == 0 && info->batteryCapacityLevel != BatteryCapacityLevel::UNKNOWN) {
+            seconds = HealthInfo::BATTERY_CHARGE_TIME_TO_FULL_NOW_SECONDS_UNSUPPORTED;
+        }
     }
 
   private:

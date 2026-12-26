@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 cc_defaults {
-    name: "hummer_health_defaults",
+    name: "hummer_health_impl_defaults",
     defaults: ["libhealth_aidl_impl_user"],
     static_libs: ["libhealth_aidl_impl"],
+}
+
+cc_defaults {
+    name: "hummer_health_defaults",
+    defaults: ["hummer_health_impl_defaults"],
     relative_install_path: "hw",
     srcs: ["main.cpp"],
     vintf_fragments: ["android.hardware.health-service.hummer.xml"],
@@ -23,4 +28,13 @@ cc_binary {
     recovery: true,
     init_rc: ["android.hardware.health-service.hummer_recovery.rc"],
     overrides: ["charger.recovery"],
+}
+
+// Explicit VM build target. No init service, VINTF entry or image installation.
+cc_binary {
+    name: "hummer_health_vm_test",
+    defaults: ["hummer_health_impl_defaults"],
+    vendor: true,
+    installable: false,
+    srcs: ["tests/HealthProbe.cpp"],
 }
