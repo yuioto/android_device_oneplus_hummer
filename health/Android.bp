@@ -1,0 +1,26 @@
+// SPDX-License-Identifier: Apache-2.0
+
+cc_defaults {
+    name: "hummer_health_defaults",
+    defaults: ["libhealth_aidl_impl_user"],
+    static_libs: ["libhealth_aidl_impl"],
+    relative_install_path: "hw",
+    srcs: ["main.cpp"],
+    vintf_fragments: ["android.hardware.health-service.hummer.xml"],
+}
+
+cc_binary {
+    name: "android.hardware.health-service.hummer",
+    defaults: ["hummer_health_defaults"],
+    vendor: true,
+    init_rc: ["android.hardware.health-service.hummer.rc"],
+    overrides: ["charger"],
+}
+
+cc_binary {
+    name: "android.hardware.health-service.hummer_recovery",
+    defaults: ["hummer_health_defaults"],
+    recovery: true,
+    init_rc: ["android.hardware.health-service.hummer_recovery.rc"],
+    overrides: ["charger.recovery"],
+}

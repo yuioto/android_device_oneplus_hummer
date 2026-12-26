@@ -82,15 +82,18 @@ AB_OTA_POSTINSTALL_CONFIG += \
     FILESYSTEM_TYPE_vendor=erofs \
     POSTINSTALL_OPTIONAL_vendor=true
 
-# Runtime dependencies of camera, display and dynamically loaded audio HALs.
+# Prelinked audio modules checked by build/audio/Android.mk.
 PRODUCT_PACKAGES += \
-    android.hardware.audio.common-V1-ndk.vendor \
-    android.hardware.audio.core.sounddose-V1-ndk.vendor \
+    android.hardware.bluetooth.audio_sw_hummer \
+    libaudiobinauralrecord_hummer \
+    libaudiocorehal.default_hummer \
+    libaudiocorehal.qti_hummer \
+    libaudioserviceexampleimpl_hummer \
+    libvirtualaudio_hummer
+
+# Camera and display plug-ins.
+PRODUCT_PACKAGES += \
     android.hardware.graphics.common-V5-ndk.vendor \
-    android.media.audio.common.types-V4-ndk.vendor \
-    libaudio_aidl_conversion_common_ndk.vendor \
-    libaudioaidlcommon.vendor \
-    libmediautils_vendor.vendor \
     vendor.qti.hardware.display.allocator@4.0.vendor
 
 # Boot control (QTI AIDL)
@@ -104,8 +107,8 @@ PRODUCT_PACKAGES += \
 
 # Health & Charger (AOSP AIDL)
 PRODUCT_PACKAGES += \
-    android.hardware.health-service.example \
-    android.hardware.health-service.example_recovery
+    android.hardware.health-service.hummer \
+    android.hardware.health-service.hummer_recovery
 
 # Power (QTI AIDL)
 PRODUCT_PACKAGES += \

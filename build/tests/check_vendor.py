@@ -1,0 +1,180 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: Apache-2.0
+"""Validate the Hummer vendor namespace and the audio services in an assembled product."""
+import argparse
+import os
+import posixpath
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+from pathlib import Path
+from typing import NamedTuple
+
+# AOSP system/linkerconfig/contents/namespace/vendordefault.cc
+SEARCH = ("odm/lib64", "vendor/lib64", "vendor/lib64/hw", "vendor/lib64/egl")
+AUDIO_SERVICES = {
+    "android.hardware.audio.core.IModule/binaural_record",
+    "android.hardware.audio.core.IModule/virtual",
+    "vendor.oplus.hardware.virtual_device.audio.IStatusProvider/default",
+}
+REQUIRED = {"agmservice", "palservice", "audiohal-qti", "audiohal-default", "audioeffecthal", "sthal"}
+AUDIO = REQUIRED | {"paleventnotifierservice", "listenSoundModel", "btaudio_sw", "asr",
+                    "binaural_record", "virtual_audio"}
+
+
+class Dynamic(NamedTuple):
+    needed: tuple
+    paths: tuple
+    soname: str
+
+
+def readelf(root, mode, *paths):
+    return subprocess.run(["readelf", "-W", mode, *paths], cwd=root, check=True,
+                          env={**os.environ, "LC_ALL": "C"}, stdout=subprocess.PIPE,
+                          text=True, errors="replace").stdout
+
+
+def scan(root):
+    files = []
+    for partition in ("vendor", "odm"):
+        for directory in ("bin", "lib64"):
+            for path in sorted((root / partition / directory).rglob("*")):
+                if path.is_symlink() or not path.is_file():
+                    continue
+                with path.open("rb") as stream:
+                    head = stream.read(20)
+                if not head.startswith(b"\x7fELF\x02"):
+                    continue  # Includes 32-bit Hexagon DSP libraries.
+                if head[5:6] != b"\x01" or head[18:20] != b"\xb7\x00":
+                    raise ValueError(f"unexpected ELF64 architecture in {path}")
+                files.append(str(path.relative_to(root)))
+
+    objects = {}
+    for offset in range(0, len(files), 96):
+        batch = files[offset:offset + 96]
+        text = readelf(root, "-d", *batch)
+        if len(batch) == 1:
+            text = f"File: {batch[0]}\n{text}"
+        for block in re.split(r"^File: ", text, flags=re.MULTILINE)[1:]:
+            name, _, info = block.partition("\n")
+            needed = re.findall(r"\(NEEDED\).*\[(.*)\]", info)
+            paths = re.findall(r"\(RUNPATH\).*\[(.*)\]", info)
+            soname = re.findall(r"\(SONAME\).*\[(.*)\]", info)
+            objects[name] = Dynamic(tuple(needed), tuple(":".join(paths).split(":")),
+                                    soname[0] if soname else "")
+    if not objects or set(objects) != set(files):
+        raise ValueError("incomplete readelf report for vendor and ODM")
+    return objects
+
+
+def resolve(objects, name, origin="", paths=()):
+    if name.startswith(("/vendor/", "/odm/")):
+        return name[1:] if name[1:] in objects else None
+    if "/" in name or not name:
+        return None
+    for path in paths:
+        for token in ("$ORIGIN", "${ORIGIN}"):
+            path = path.replace(token, "/" + posixpath.dirname(origin))
+        path = posixpath.normpath(path)
+        if path.startswith(("/odm/", "/vendor/")):
+            candidate = f"{path[1:]}/{name}"
+            if candidate in objects:
+                return candidate
+    return next((f"{directory}/{name}" for directory in SEARCH if f"{directory}/{name}" in objects), None)
+
+
+def check_dependencies(objects, llndk):
+    missing = {}
+    for path, info in objects.items():
+        for name in info.needed:
+            if name not in llndk and not resolve(objects, name, path, info.paths):
+                missing.setdefault(name, path)
+    if missing:
+        samples = ", ".join(f"{lib} needed by {src}" for lib, src in sorted(missing.items())[:12])
+        raise ValueError(f"{len(missing)} missing vendor dependencies: {samples}")
+
+
+def exports(root, path, method):
+    for line in readelf(root, "--dyn-syms", path).splitlines():
+        row = line.split()
+        if (len(row) >= 8 and row[3] == "FUNC" and row[4] in ("GLOBAL", "WEAK")
+                and row[5] in ("DEFAULT", "PROTECTED") and row[6] != "UND"
+                and row[7].split("@@", 1)[0] == method):
+            return True
+    return False
+
+
+def check_audio(root, objects):
+    if "vendor/bin/hw/audiohalservice.qti" not in objects:
+        raise ValueError("missing AudioReach HAL service")
+    xml = ET.parse(root / "vendor/etc/audio/vendor_audio_interfaces.xml").getroot()
+    services = set()
+    for entry in xml.findall("library"):
+        name = entry.get("name")
+        method = entry.get("method")
+        library = entry.get("libraryName", "")
+        if not name or name in services or not method:
+            raise ValueError(f"invalid or duplicate audio module {name!r}")
+        if name in REQUIRED and entry.get("mandatory") != "true":
+            raise ValueError(f"mandatory audio service made optional: {name}")
+        path = resolve(objects, library)
+        if not path or objects[path].soname != posixpath.basename(library) or not exports(root, path, method):
+            raise ValueError(f"missing audio library or entry point: {library} {method}")
+        services.add(name)
+    if not AUDIO <= services:
+        raise ValueError(f"missing audio plug-ins: {sorted(AUDIO - services)}")
+    extras = {
+        "vendor/lib64/libaudioserviceexampleimpl_hummer.so": "libaudioutils_hummer.so",
+        "vendor/lib64/android.hardware.bluetooth.audio-impl_hummer.so": "libbluetooth_audio_session_aidl_hummer.so",
+        "odm/lib64/liboprec_audrec.so": "libm.so",
+    }
+    for path, dep in extras.items():
+        if path not in objects or dep not in objects[path].needed:
+            raise ValueError(f"missing direct dependency {dep} in {path}")
+    for library in ("libaudioutils.so", "libaudioutils_hummer.so", "libaudioserviceexampleimpl_hummer.so",
+                    "libbluetooth_audio_session_aidl_hummer.so", "android.hardware.bluetooth.audio-impl_hummer.so"):
+        path = resolve(objects, library)
+        if not path or objects[path].soname != library:
+            raise ValueError(f"wrong or absent audio SONAME: {library}")
+    return len(services)
+
+
+def check_services(root):
+    declared = set()
+    for path in (root / "odm/etc/vintf").rglob("*.xml"):
+        manifest = ET.parse(path).getroot()
+        if manifest.tag != "manifest" or manifest.get("type") != "device":
+            continue
+        for hal in manifest.findall("./hal[@format='aidl']"):
+            package = hal.findtext("name")
+            declared.update(f"{package}.{tag.text}" for tag in hal.findall("fqname"))
+            for iface in hal.findall("interface"):
+                name = iface.findtext("name")
+                declared.update(f"{package}.{name}/{tag.text}" for tag in iface.findall("instance"))
+    contexts = root / "vendor/etc/selinux/vendor_service_contexts"
+    labeled = set()
+    for line in contexts.read_text().splitlines():
+        row = line.partition("#")[0].split()
+        if len(row) == 2 and row[1] == "u:object_r:hal_audio_service:s0":
+            labeled.add(row[0])
+    for records, source in ((declared, "device manifest"), (labeled, "vendor service contexts")):
+        if not AUDIO_SERVICES <= records:
+            raise ValueError(f"missing audio services in {source}: {sorted(AUDIO_SERVICES - records)}")
+
+
+def check(root, system):
+    llndk = set((system / "etc/llndk.libraries.txt").read_text().split())
+    objects = scan(root)
+    check_dependencies(objects, llndk)
+    count = check_audio(root, objects)
+    check_services(root)
+    print(f"Vendor namespace: {len(objects)} ARM64 ELF files, {count} audio entry points, "
+          f"{len(AUDIO_SERVICES)} ODM audio declarations and labels")
+
+
+if __name__ == "__main__":
+    os.umask(0o022)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("product", type=Path)
+    args = parser.parse_args()
+    check(args.product, args.product / "system")
