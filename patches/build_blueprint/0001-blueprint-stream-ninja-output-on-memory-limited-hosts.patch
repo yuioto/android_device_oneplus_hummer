@@ -1,0 +1,226 @@
+diff --git a/bootstrap/command.go b/bootstrap/command.go
+index e5f6862..7d63ec8 100644
+--- a/bootstrap/command.go
++++ b/bootstrap/command.go
+@@ -172,10 +172,10 @@ func RunBlueprint(args Args, stopBefore StopBefore, ctx *blueprint.Context, conf
+ 		return ninjaDeps, nil
+ 	}
+ 
+-	providersValidationChan := make(chan []error, 1)
+-	go func() {
+-		providersValidationChan <- ctx.VerifyProvidersWereUnchanged()
+-	}()
++	// Validate before allocating Ninja output buffers and truncating the manifest.
++	if errs := ctx.VerifyProvidersWereUnchanged(); len(errs) > 0 {
++		return nil, proptools.MergeErrors(errs)
++	}
+ 
+ 	ctx.RecordSandboxMetrics(config)
+ 
+@@ -219,11 +219,6 @@ func RunBlueprint(args Args, stopBefore StopBefore, ctx *blueprint.Context, conf
+ 		}
+ 	}
+ 
+-	providerValidationErrors := <-providersValidationChan
+-	if providerValidationErrors != nil {
+-		return nil, proptools.MergeErrors(providerValidationErrors)
+-	}
+-
+ 	if args.Memprofile != "" {
+ 		f, err := os.Create(blueprint.JoinPath(ctx.SrcDir(), args.Memprofile))
+ 		if err != nil {
+diff --git a/context.go b/context.go
+index 790c2d2..97531d7 100644
+--- a/context.go
++++ b/context.go
+@@ -5229,7 +5229,7 @@ func (c *Context) VerifyProvidersWereUnchanged() []error {
+ 		return []error{ErrBuildActionsNotReady}
+ 	}
+ 
+-	errors := parallelVisitSimple(c.iterateAllVariants(), 1000, func(m *moduleInfo, _ int) []error {
++	errors := parallelVisitSimple(c.iterateAllVariants(), parallelVisitLimit, func(m *moduleInfo, _ int) []error {
+ 		var errors []error
+ 		for i, provider := range m.providers {
+ 			if provider != nil {
+@@ -5599,6 +5599,7 @@ func (c *Context) writeAllModuleActions(nw *ninjaWriter, shardNinja bool, ninjaF
+ 		errorCh := make(chan error)
+ 		files := GetNinjaShardFiles(ninjaFileName)
+ 		shardedModules := proptools.ShardByCount(modules, len(files))
++		var errors []error
+ 		for i, batchModules := range shardedModules {
+ 			file := files[i]
+ 			wg.Add(1)
+@@ -5615,7 +5616,7 @@ func (c *Context) writeAllModuleActions(nw *ninjaWriter, shardNinja bool, ninjaF
+ 						errorCh <- err
+ 					}
+ 				}()
+-				buf := bufio.NewWriterSize(f, 16*1024*1024)
++				buf := bufio.NewWriterSize(f, 1024*1024)
+ 				defer func() {
+ 					err := buf.Flush()
+ 					if err != nil {
+@@ -5628,7 +5629,11 @@ func (c *Context) writeAllModuleActions(nw *ninjaWriter, shardNinja bool, ninjaF
+ 					errorCh <- err
+ 				}
+ 			}(file, batchModules)
+-			nw.Subninja(file)
++			if err := nw.Subninja(file); err != nil {
++				// Drain worker errors below even if writing the parent fails.
++				errors = append(errors, err)
++				break
++			}
+ 		}
+ 
+ 		if c.GetIncrementalEnabled() {
+@@ -5654,7 +5659,6 @@ func (c *Context) writeAllModuleActions(nw *ninjaWriter, shardNinja bool, ninjaF
+ 			c.WriteIncrementalDebugInfo(c.incrementalDebugFile, modules)
+ 		}
+ 
+-		var errors []error
+ 		for newErrors := range errorCh {
+ 			errors = append(errors, newErrors)
+ 		}
+@@ -5708,7 +5712,14 @@ func parallelVisitSimple(moduleIter iter.Seq[*moduleInfo], limit int, visit func
+ 	}
+ 	return errors
+ }
++
+ func (c *Context) writeIncrementalModules(modules []*moduleInfo, baseWriter *ninjaWriter) error {
++	// Kati builds already write shards in parallel. Without a cache, stream
++	// each shard in order instead of buffering and cloning every module.
++	if !c.GetIncrementalEnabled() {
++		return c.writeModuleAction(modules, baseWriter)
++	}
++
+ 	// Use a sync.Pool to reuse buffers and reduce memory allocations.
+ 	bufferPool := sync.Pool{
+ 		New: func() any {
+@@ -5759,7 +5770,7 @@ func (c *Context) writeIncrementalModules(modules []*moduleInfo, baseWriter *nin
+ 		}
+ 
+ 		if err == nil {
+-			baseWriter.writer.Write(moduleBytes)
++			_, err = baseWriter.writer.Write(moduleBytes)
+ 		}
+ 
+ 		// Signal the next thread that it's clear to write.
+@@ -5853,8 +5864,11 @@ func (c *Context) writeAllSingletonActions(nw *ninjaWriter) error {
+ 				continue
+ 			}
+ 
+-			inMemoryWriter.Reset()
+-			sWriter := newNinjaWriter(inMemoryWriter)
++			sWriter := nw
++			if info.incrementalSupported {
++				inMemoryWriter.Reset()
++				sWriter = newNinjaWriter(inMemoryWriter)
++			}
+ 			// Get the name of the factory function for the module.
+ 			factory := info.factory
+ 			factoryFunc := runtime.FuncForPC(reflect.ValueOf(factory).Pointer())
+@@ -5886,18 +5900,25 @@ func (c *Context) writeAllSingletonActions(nw *ninjaWriter) error {
+ 			}
+ 
+ 			err = c.writeSubninjas(sWriter, info.subninjas)
++			if err != nil {
++				return err
++			}
+ 
+ 			err = sWriter.BlankLine()
+ 			if err != nil {
+ 				return err
+ 			}
++			if !info.incrementalSupported {
++				continue
++			}
+ 			ninjaBytes = inMemoryWriter.Bytes()
+-
+-			if info.incrementalSupported {
+-				c.keyValueStoreCache.writeNinjaStatements(info.buildActionCacheKey, ninjaBytes)
++			if err = c.keyValueStoreCache.writeNinjaStatements(info.buildActionCacheKey, ninjaBytes); err != nil {
++				return err
+ 			}
+ 		}
+-		nw.writer.Write(ninjaBytes)
++		if _, err = nw.writer.Write(ninjaBytes); err != nil {
++			return err
++		}
+ 	}
+ 
+ 	return nil
+diff --git a/context_test.go b/context_test.go
+index 27a44dc..9c97392 100644
+--- a/context_test.go
++++ b/context_test.go
+@@ -1058,6 +1058,71 @@ func Test_parallelVisit(t *testing.T) {
+ 	})
+ }
+ 
++type failedNinjaWriter struct{ err error }
++
++func (f failedNinjaWriter) Write([]byte) (int, error)       { return 0, f.err }
++func (f failedNinjaWriter) WriteString(string) (int, error) { return 0, f.err }
++
++func TestStreamNinjaShard(t *testing.T) {
++	ctx := bpSetup(t, `
++		foo_module { name: "a", outputs: ["one"], extra_outputs: ["two"] }
++		foo_module { name: "b", outputs: ["three"], order_only: ["one", "two"] }
++	`)
++	if _, errs := ctx.PrepareBuildActions(nil); len(errs) != 0 {
++		t.Fatal(errs)
++	}
++	modules := slices.Collect(ctx.iterateAllVariants())
++	modules = append(modules, &moduleInfo{}) // A module without actions emits nothing.
++	failure := errors.New("write failed")
++	var outputs [2]bytes.Buffer
++	for i, incremental := range []bool{false, true} {
++		ctx.SetIncrementalEnabled(incremental)
++		if err := ctx.writeIncrementalModules(modules, newNinjaWriter(&outputs[i])); err != nil {
++			t.Fatal(err)
++		}
++		err := ctx.writeIncrementalModules(modules, newNinjaWriter(failedNinjaWriter{failure}))
++		if !errors.Is(err, failure) {
++			t.Fatalf("incremental=%v: lost write error: %v", incremental, err)
++		}
++	}
++	if outputs[0].Len() == 0 || !bytes.Equal(outputs[0].Bytes(), outputs[1].Bytes()) {
++		t.Fatalf("streamed and buffered shards differ:\n%s\n%s", outputs[0].Bytes(), outputs[1].Bytes())
++	}
++}
++
++func TestStreamNinjaSingleton(t *testing.T) {
++	ctx := NewContext()
++	cache := &KeyValueStoreCache{}
++	if err := cache.openForTests(); err != nil {
++		t.Fatal(err)
++	}
++	defer cache.close()
++	ctx.keyValueStoreCache = cache
++	for _, name := range []string{"one", "two"} {
++		info := &singletonInfo{name: name, factory: sequentialSingletonFactory, subninjas: []string{name + ".ninja"}}
++		info.buildActionCacheKey = &DataCacheKey{Id: name}
++		ctx.singletonInfo = append(ctx.singletonInfo, info)
++	}
++	failure := errors.New("write failed")
++	var outputs [3]bytes.Buffer
++	for i := range outputs {
++		for _, info := range ctx.singletonInfo {
++			info.incrementalSupported = i > 0
++			info.incrementalRestored = i == 2
++		}
++		if err := ctx.writeAllSingletonActions(newNinjaWriter(&outputs[i])); err != nil {
++			t.Fatal(err)
++		}
++		if !strings.Contains(outputs[i].String(), "subninja two.ninja") ||
++			!bytes.Equal(outputs[0].Bytes(), outputs[i].Bytes()) {
++			t.Fatalf("singleton output %d differs: %s", i, outputs[i].Bytes())
++		}
++		if err := ctx.writeAllSingletonActions(newNinjaWriter(failedNinjaWriter{failure})); !errors.Is(err, failure) {
++			t.Fatalf("singleton mode %d lost write error: %v", i, err)
++		}
++	}
++}
++
+ func TestDeduplicateOrderOnlyDeps(t *testing.T) {
+ 	b := func(output string, inputs []string, orderOnlyDeps []string) *buildDef {
+ 		return &buildDef{

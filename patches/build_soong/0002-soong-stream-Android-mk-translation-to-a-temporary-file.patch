@@ -1,0 +1,190 @@
+diff --git a/android/androidmk.go b/android/androidmk.go
+index 198fe7c97..37c83d3d9 100644
+--- a/android/androidmk.go
++++ b/android/androidmk.go
+@@ -22,6 +22,7 @@
+ package android
+ 
+ import (
++	"bufio"
+ 	"bytes"
+ 	"fmt"
+ 	"io"
+@@ -33,7 +34,6 @@ import (
+ 	"strings"
+ 
+ 	"github.com/google/blueprint"
+-	"github.com/google/blueprint/pathtools"
+ 	"github.com/google/blueprint/proptools"
+ )
+ 
+@@ -597,38 +597,91 @@ func (c *androidMkSingleton) GenerateBuildActions(ctx SingletonContext) {
+ 	})
+ }
+ 
+-func translateAndroidMk(ctx SingletonContext, absMkFile string, moduleInfoJSONPath WritablePath, mods []ModuleOrProxy) error {
+-	buf := &bytes.Buffer{}
++// Stream the generated makefile, preserving its mtime on identical builds.
++func writeAndroidMkIfChanged(path string, emit func(io.Writer) error) error {
++	dir := filepath.Dir(path)
++	if err := os.MkdirAll(dir, 0755); err != nil {
++		return err
++	}
++	temp, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
++	if err != nil {
++		return err
++	}
++	defer os.Remove(temp.Name())
++	defer temp.Close()
++	w := bufio.NewWriterSize(temp, 256*1024)
++	if err := emit(w); err != nil {
++		return err
++	}
++	if err := w.Flush(); err != nil {
++		return err
++	}
++	if _, err := temp.Seek(0, io.SeekStart); err != nil {
++		return err
++	}
++	old, err := os.Open(path)
++	if err == nil {
++		defer old.Close()
++		a, b := make([]byte, 64*1024), make([]byte, 64*1024)
++		for {
++			n, e1 := io.ReadFull(old, a)
++			m, e2 := io.ReadFull(temp, b)
++			if e1 != nil && e1 != io.EOF && e1 != io.ErrUnexpectedEOF {
++				return e1
++			}
++			if e2 != nil && e2 != io.EOF && e2 != io.ErrUnexpectedEOF {
++				return e2
++			}
++			if !bytes.Equal(a[:n], b[:m]) {
++				break
++			}
++			if n < len(a) {
++				return nil
++			}
++		}
++	} else if !os.IsNotExist(err) {
++		return err
++	}
++	if err := temp.Chmod(0644); err != nil {
++		return err
++	}
++	if err := temp.Close(); err != nil {
++		return err
++	}
++	return os.Rename(temp.Name(), path)
++}
+ 
++func translateAndroidMk(ctx SingletonContext, absMkFile string, moduleInfoJSONPath WritablePath, mods []ModuleOrProxy) error {
+ 	var moduleInfoJSONs []*ModuleInfoJSON
++	err := writeAndroidMkIfChanged(absMkFile, func(buf io.Writer) error {
+ 
+-	fmt.Fprintln(buf, "LOCAL_MODULE_MAKEFILE := $(lastword $(MAKEFILE_LIST))")
++		fmt.Fprintln(buf, "LOCAL_MODULE_MAKEFILE := $(lastword $(MAKEFILE_LIST))")
+ 
+-	typeStats := make(map[string]int)
+-	for _, mod := range mods {
+-		err := translateAndroidMkModule(ctx, buf, &moduleInfoJSONs, mod)
+-		if err != nil {
+-			os.Remove(absMkFile)
+-			return err
+-		}
++		typeStats := make(map[string]int)
++		for _, mod := range mods {
++			err := translateAndroidMkModule(ctx, buf, &moduleInfoJSONs, mod)
++			if err != nil {
++				return err
++			}
+ 
+-		if ctx.IsPrimaryModule(mod) {
+-			typeStats[ctx.ModuleType(mod)] += 1
++			if ctx.IsPrimaryModule(mod) {
++				typeStats[ctx.ModuleType(mod)] += 1
++			}
+ 		}
+-	}
+ 
+-	keys := []string{}
+-	fmt.Fprintln(buf, "\nSTATS.SOONG_MODULE_TYPE :=")
+-	for k := range typeStats {
+-		keys = append(keys, k)
+-	}
+-	sort.Strings(keys)
+-	for _, mod_type := range keys {
+-		fmt.Fprintln(buf, "STATS.SOONG_MODULE_TYPE +=", mod_type)
+-		fmt.Fprintf(buf, "STATS.SOONG_MODULE_TYPE.%s := %d\n", mod_type, typeStats[mod_type])
+-	}
++		keys := []string{}
++		fmt.Fprintln(buf, "\nSTATS.SOONG_MODULE_TYPE :=")
++		for k := range typeStats {
++			keys = append(keys, k)
++		}
++		sort.Strings(keys)
++		for _, mod_type := range keys {
++			fmt.Fprintln(buf, "STATS.SOONG_MODULE_TYPE +=", mod_type)
++			fmt.Fprintf(buf, "STATS.SOONG_MODULE_TYPE.%s := %d\n", mod_type, typeStats[mod_type])
++		}
+ 
+-	err := pathtools.WriteFileIfChanged(absMkFile, buf.Bytes(), 0666)
++		return nil
++	})
+ 	if err != nil {
+ 		return err
+ 	}
+diff --git a/android/androidmk_test.go b/android/androidmk_test.go
+index c276a3772..33f54dfa1 100644
+--- a/android/androidmk_test.go
++++ b/android/androidmk_test.go
+@@ -16,6 +16,8 @@ package android
+ 
+ import (
+ 	"io"
++	"os"
++	"path/filepath"
+ 	"reflect"
+ 	"runtime"
+ 	"strings"
+@@ -276,3 +278,40 @@ func TestGetDistForGoals(t *testing.T) {
+ 		}
+ 	}
+ }
++
++func TestStreamAndroidMkIfChanged(t *testing.T) {
++	dir := t.TempDir()
++	name := filepath.Join(dir, "Android-product.mk")
++	for _, data := range []string{"", "a", strings.Repeat("b", 65536), strings.Repeat("c", 65536),
++		strings.Repeat("c", 65537), strings.Repeat("c", 65536), strings.Repeat("m", 1048577)} {
++		emit := func(w io.Writer) error {
++			_, err := io.WriteString(w, data)
++			return err
++		}
++		if err := writeAndroidMkIfChanged(name, emit); err != nil {
++			t.Fatal(err)
++		}
++		before, err := os.Stat(name)
++		if err != nil {
++			t.Fatal(err)
++		}
++		if err := writeAndroidMkIfChanged(name, emit); err != nil {
++			t.Fatal(err)
++		}
++		if after, err := os.Stat(name); err != nil || !os.SameFile(before, after) || before.ModTime() != after.ModTime() {
++			t.Fatalf("identical output replaced for size %d: %v", len(data), err)
++		}
++		if err := writeAndroidMkIfChanged(name, func(w io.Writer) error {
++			io.WriteString(w, "truncated")
++			return io.ErrUnexpectedEOF
++		}); err != io.ErrUnexpectedEOF {
++			t.Fatal(err)
++		}
++		if got, err := os.ReadFile(name); err != nil || string(got) != data {
++			t.Fatalf("output changed for size %d: %v", len(data), err)
++		}
++		if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
++			t.Fatalf("left temporary files: %v %v", files, err)
++		}
++	}
++}
