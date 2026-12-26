@@ -14,6 +14,8 @@ import tempfile
 import zipfile
 from pathlib import Path
 
+import check_vendor
+
 DEVICE = Path(__file__).resolve().parents[2]
 ANDROID = Path(os.environ.get("ANDROID_BUILD_TOP", DEVICE.parents[2])).resolve()
 OUT = ANDROID / os.environ.get("OUT_DIR", "out")
@@ -379,9 +381,10 @@ def check_firmware(vendor):
 
 
 def check_filesystems(images, host, tmp):
-    for name in ("system", "vendor"):
+    for name in ("system", "vendor", "odm"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
+    check_vendor.check(tmp, tmp / "system/system")
     check_firmware(tmp / "vendor")
     check_task_profiles(tmp / "system/system", tmp / "vendor")
     check_memory_boot(tmp / "system/system", tmp / "vendor", host)
