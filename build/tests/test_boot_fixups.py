@@ -1,6 +1,6 @@
-#!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
 """Check extraction against fixtures and the local offline vendor tree."""
+import os
 import runpy
 import sys
 import tempfile
@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 
 DEVICE = Path(__file__).resolve().parents[2]
-TOP = DEVICE.parents[2]
+TOP = Path(os.environ.get("ANDROID_BUILD_TOP", DEVICE.parents[2])).resolve()
 VENDOR = TOP / "vendor/oneplus/hummer/proprietary/vendor"
 sys.path.insert(0, str(TOP / "tools/extract-utils"))
 FIXUPS = runpy.run_path(str(DEVICE / "extract-files.py"))

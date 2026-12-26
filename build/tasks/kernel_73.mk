@@ -11,8 +11,9 @@ KERNEL_73_BUILD_ROOT_ABS := $(abspath $(KERNEL_73_BUILD_ROOT))
 KERNEL_73_DIST_DIR := $(KERNEL_73_BUILD_ROOT)/dist
 KERNEL_73_STAMP := $(KERNEL_73_BUILD_ROOT)/kernel_73.stamp
 KERNEL_73_BUILD_SCRIPT := $(TARGET_KERNEL_MODULES_SOURCE)/build/build.sh
-KERNEL_73_STAGE := device/oneplus/hummer/build/stage_kernel.py
-KERNEL_73_LAYOUT := device/oneplus/hummer/build/kernel_73.layout
+KERNEL_73_DEVICE_DIR ?= device/oneplus/hummer
+KERNEL_73_STAGE := $(KERNEL_73_DEVICE_DIR)/build/stage_kernel.py
+KERNEL_73_LAYOUT := $(KERNEL_73_DEVICE_DIR)/build/kernel_73.layout
 KERNEL_73_FILES := $(file <$(KERNEL_73_LAYOUT))
 
 # Track the compiler specified by this ACK checkout. Android release trees can
@@ -31,7 +32,10 @@ KERNEL_73_RUST_BIN := $(strip $(KERNEL_73_RUST_BIN))
 KERNEL_73_KBT_BIN ?= $(abspath prebuilts/kernel-build-tools/linux-x86/bin)
 KERNEL_73_VENDOR_DTC ?= $(KERNEL_73_KBT_BIN)/dtc
 KERNEL_73_HOST_BIN := $(abspath prebuilts/build-tools/linux-x86/bin)
-KERNEL_73_TOOLS_BIN := $(abspath prebuilts/tools-lineage/linux-x86/bin)
+KERNEL_73_PERL_BIN ?= $(patsubst %/perl,%,$(firstword $(wildcard \
+    $(KERNEL_73_HOST_BIN)/perl $(KERNEL_73_KBT_BIN)/perl \
+    $(abspath prebuilts/tools-lineage/linux-x86/bin/perl))))
+KERNEL_73_PERL5LIB ?= $(wildcard $(abspath $(KERNEL_73_PERL_BIN)/../../common/perl-base))
 KERNEL_73_OPENSSL ?= prebuilts/build-tools/linux-x86/bin/openssl
 KERNEL_73_JOBS ?= 5
 KBUILD_BUILD_USER ?= yuioto
@@ -65,10 +69,13 @@ $(KERNEL_73_STAMP): $(KERNEL_73_STAGE) $(dir $(KERNEL_73_STAGE))boot_modules.py 
 ifneq ($(strip $(TARGET_KERNEL_DIST_CACHE)),)
 $(KERNEL_73_STAMP): $(TARGET_KERNEL_DIST_CACHE)/SHA256SUMS
 else
+ifeq ($(strip $(KERNEL_73_PERL_BIN)),)
+$(error Set KERNEL_73_PERL_BIN to the directory containing the Android build Perl)
+endif
 KERNEL_73_TOOLS := $(addprefix $(HOST_OUT_EXECUTABLES)/,bindgen fdtoverlay fdtoverlaymerge fdtget fdtput)
 $(KERNEL_73_STAMP): $(KERNEL_73_BUILD_SCRIPT) $(KERNEL_73_CONSTANTS) $(KERNEL_73_TOOLS) $(KERNEL_73_VENDOR_DTC) \
     $(KERNEL_73_KBT_BIN)/mkdtboimg $(KERNEL_73_KBT_BIN)/depmod \
-    $(addprefix $(KERNEL_73_HOST_BIN)/,make flex bison m4) $(KERNEL_73_TOOLS_BIN)/perl \
+    $(addprefix $(KERNEL_73_HOST_BIN)/,make flex bison m4) $(KERNEL_73_PERL_BIN)/perl \
     $(KERNEL_73_CLANG_DIR)/bin/clang $(KERNEL_73_RUST_BIN)/rustc
 endif
 
@@ -77,9 +84,9 @@ $(KERNEL_73_STAMP):
 ifeq ($(strip $(TARGET_KERNEL_DIST_CACHE)),)
 	@echo "=== [hummer] Building ACK 7.3, OOT drivers and device trees ==="
 	$(hide) umask 022 && env \
-		PATH="$(KERNEL_73_CLANG_DIR)/bin:$(KERNEL_73_RUST_BIN):$(KERNEL_73_HOST_BIN):$(KERNEL_73_TOOLS_BIN):$(KERNEL_73_KBT_BIN):$$PATH" \
+		PATH="$(KERNEL_73_CLANG_DIR)/bin:$(KERNEL_73_RUST_BIN):$(KERNEL_73_PERL_BIN):$(KERNEL_73_HOST_BIN):$(KERNEL_73_KBT_BIN):$$PATH" \
 		BISON_PKGDATADIR="$(abspath prebuilts/build-tools/common/bison)" \
-		PERL5LIB="$(abspath prebuilts/tools-lineage/common/perl-base)" \
+		PERL5LIB="$(KERNEL_73_PERL5LIB)" \
 		ROOT="$(abspath .)" PREBUILTS="$(abspath prebuilts)" \
 		CLANG_BIN="$(KERNEL_73_CLANG_DIR)/bin" LIBCLANG_PATH="$(KERNEL_73_CLANG_DIR)/lib" \
 		RUST_BIN="$(KERNEL_73_RUST_BIN)" \

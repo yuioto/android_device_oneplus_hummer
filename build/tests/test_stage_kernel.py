@@ -116,12 +116,14 @@ class PackageTests(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         base = Path(tmp.name)
+        top = Path(os.environ.get("ANDROID_BUILD_TOP", Path(__file__).resolve().parents[5]))
+        kernel = top / "kernel/oneplus"
         self.args = Namespace(
             cache=Path(os.environ["TEST_KERNEL_DIST"]).resolve(), dist=base / "dist",
             layout=stage.LAYOUT, system=base / "system", vendor=base / "vendor",
             ramdisk=base / "vendor_ramdisk", stamp=base / "stamp", depfile=base / "stamp.d",
-            core=Path("kernel/oneplus/sm8750"), dt=Path("kernel/oneplus/sm8750-devicetrees"),
-            modules=Path("kernel/oneplus/sm8750-modules"))
+            core=kernel / "sm8750", dt=kernel / "sm8750-devicetrees",
+            modules=kernel / "sm8750-modules")
         self.paths = [base / name / "lib/modules" for name in ("system", "vendor_ramdisk", "vendor")]
         for path in self.paths:
             path.mkdir(parents=True)

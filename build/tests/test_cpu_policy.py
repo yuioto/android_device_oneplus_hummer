@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-TOP = Path(__file__).resolve().parents[5]
+TOP = Path(os.environ.get("ANDROID_BUILD_TOP", Path(__file__).resolve().parents[5])).resolve()
 PRODUCT = TOP / os.environ.get("ANDROID_PRODUCT_OUT", "out/target/product/hummer")
 SYSTEM = PRODUCT / "system"
 VENDOR = TOP / "vendor/oneplus/hummer/proprietary/vendor"
