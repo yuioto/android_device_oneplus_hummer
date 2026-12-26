@@ -136,7 +136,7 @@ PRODUCT_PACKAGES += \
 # Keylayout (Alert Slider AK09970) & DisplayDeviceConfig (BOE X2 AA590_P_3_A0020)
 PRODUCT_COPY_FILES += \
     $(DEVICE_PATH)/configs/keylayout/oplus_ak09970.kl:$(TARGET_COPY_OUT_VENDOR)/usr/keylayout/oplus_ak09970.kl \
-    $(DEVICE_PATH)/configs/display/display_default.xml:$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/default.xml
+    $(DEVICE_PATH)/configs/display/display_port_0.xml:$(TARGET_COPY_OUT_VENDOR)/etc/displayconfig/display_port_0.xml
 
 # Overlays (RROs grounded in stock ColorOS 17 PKR110 display/power/UI metrics)
 PRODUCT_PACKAGES += \
