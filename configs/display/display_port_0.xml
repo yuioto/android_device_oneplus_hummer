@@ -3,9 +3,9 @@
      SPDX-FileCopyrightText: 2026 The Yukire Project
      SPDX-License-Identifier: Apache-2.0
 
-     Android 17 DisplayDeviceConfig for OnePlus Ace 5 Pro (PKR110 / hummer)
+     Port 0 fallback for OnePlus Ace 5 Pro (PKR110 / hummer)
      Panel: 6.78" 1264x2780 BOE X2 8T LTPO OLED (AA590_P_3_A0020)
-     DTSI backlight calibration:
+     DTSI backlight steps and estimated luminance:
        bl_min_level            = 1    (~2 nits)
        brightness_default      = 1638 (0.4001)
        brightness_normal_max   = 3515 (0.8586, ~800 nits manual max)
@@ -16,7 +16,7 @@
 
     <screenBrightnessMap interpolation="linear">
         <point>
-            <value>0.000244</value>
+            <value>0.0</value>
             <nits>2.0</nits>
         </point>
         <point>
@@ -74,62 +74,7 @@
     <autoBrightness enabled="true">
         <brighteningLightDebounceMillis>1000</brighteningLightDebounceMillis>
         <darkeningLightDebounceMillis>3000</darkeningLightDebounceMillis>
-        <luxToBrightnessMapping>
-            <map>
-                <point>
-                    <first>0</first>
-                    <second>0.015</second>
-                </point>
-                <point>
-                    <first>2</first>
-                    <second>0.030</second>
-                </point>
-                <point>
-                    <first>10</first>
-                    <second>0.080</second>
-                </point>
-                <point>
-                    <first>30</first>
-                    <second>0.150</second>
-                </point>
-                <point>
-                    <first>100</first>
-                    <second>0.260</second>
-                </point>
-                <point>
-                    <first>300</first>
-                    <second>0.380</second>
-                </point>
-                <point>
-                    <first>600</first>
-                    <second>0.480</second>
-                </point>
-                <point>
-                    <first>1200</first>
-                    <second>0.580</second>
-                </point>
-                <point>
-                    <first>2500</first>
-                    <second>0.680</second>
-                </point>
-                <point>
-                    <first>5000</first>
-                    <second>0.780</second>
-                </point>
-                <point>
-                    <first>10000</first>
-                    <second>0.8586</second>
-                </point>
-                <point>
-                    <first>30000</first>
-                    <second>0.9300</second>
-                </point>
-                <point>
-                    <first>80000</first>
-                    <second>1.0000</second>
-                </point>
-            </map>
-        </luxToBrightnessMapping>
+        <!-- Use the overlay lux-to-nits curve for physical brightness mapping. -->
     </autoBrightness>
 
     <refreshRate>
