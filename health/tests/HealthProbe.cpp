@@ -1,0 +1,78 @@
+// SPDX-License-Identifier: Apache-2.0
+#include <aidl/android/hardware/health/BpHealth.h>
+#include <android-base/file.h>
+#include <health/utils.h>
+#include <linux/magic.h>
+#include <stdio.h>
+#include <sys/vfs.h>
+#include <unistd.h>
+
+#include "HummerHealth.h"
+
+using aidl::android::hardware::health::BpHealth;
+using aidl::android::hardware::health::HealthInfo;
+using aidl::android::hardware::health::HummerHealth;
+using aidl::android::hardware::health::IHealth;
+
+#define REQUIRE(expr)                                                            \
+    do {                                                                         \
+        if (!(expr)) {                                                           \
+            fprintf(stderr, "Health probe failed at %d, %s\n", __LINE__, #expr); \
+            return 1;                                                            \
+        }                                                                        \
+    } while (0)
+
+int main() {
+    struct statfs fs;
+    REQUIRE(getuid() == 65534 && statfs("/data/tmp", &fs) == 0 && fs.f_type == TMPFS_MAGIC);
+    TemporaryFile now("/data/tmp"), avg("/data/tmp"), level("/data/tmp"), full("/data/tmp");
+    REQUIRE(now.fd >= 0 && avg.fd >= 0 && level.fd >= 0 && full.fd >= 0);
+    auto config = std::make_unique<healthd_config>();
+    ::android::hardware::health::InitHealthdConfig(config.get());
+    config->batteryCurrentNowPath = android::String8(now.path);
+    config->batteryCurrentAvgPath = android::String8(avg.path);
+    config->batteryCapacityPath = android::String8(level.path);
+    config->batteryFullChargePath = android::String8(full.path);
+    REQUIRE(android::base::WriteStringToFile("120000\n", avg.path));
+    REQUIRE(android::base::WriteStringToFile("52\n", level.path));
+    REQUIRE(android::base::WriteStringToFile("6100000\n", full.path));
+    REQUIRE(android::base::WriteStringToFile("0\n", now.path));
+    auto service = ndk::SharedRefBase::make<HummerHealth>("hummer-test", std::move(config));
+    auto client = ndk::SharedRefBase::make<BpHealth>(service->asBinder());
+    int version;
+    REQUIRE(client->getInterfaceVersion(&version).isOk() && version == 5);
+
+    int count = 0;
+    for (int sample : {-32768, -6270, -333, -323, -1, 0, 1, 20, 300, 32767, -2147483, 2147483}) {
+        REQUIRE(android::base::WriteStringToFile(std::to_string(sample) + "\n", now.path));
+        int32_t value, mean;
+        HealthInfo info;
+        REQUIRE(client->getCurrentNowMicroamps(&value).isOk());
+        REQUIRE(client->getCurrentAverageMicroamps(&mean).isOk());
+        REQUIRE(client->getHealthInfo(&info).isOk());
+        REQUIRE(sample * -1000 == value && value == info.batteryCurrentMicroamps);
+        REQUIRE(mean == 120000 && info.batteryCurrentAverageMicroamps == mean);
+        REQUIRE(info.batteryLevel == 52 && info.batteryFullChargeUah == 6100000);
+        REQUIRE(client->update().isOk());
+        ++count;
+    }
+    for (int raw : {-2147484, 2147484}) {
+        REQUIRE(android::base::WriteStringToFile(std::to_string(raw) + "\n", now.path));
+        int32_t result = 0;
+        auto status = client->getCurrentNowMicroamps(&result);
+        REQUIRE(!status.isOk() && status.getServiceSpecificError() == IHealth::STATUS_UNKNOWN);
+        HealthInfo info;
+        REQUIRE(client->getHealthInfo(&info).isOk() && info.batteryCurrentMicroamps == 0);
+    }
+    REQUIRE(android::base::WriteStringToFile("invalid\n", now.path));
+    int32_t invalid;
+    auto status = client->getCurrentNowMicroamps(&invalid);
+    REQUIRE(!status.isOk() && status.getExceptionCode() == EX_UNSUPPORTED_OPERATION);
+    HealthInfo info;
+    REQUIRE(client->getHealthInfo(&info).isOk() && info.batteryCurrentMicroamps == 0);
+    printf(
+        "PKR110_VM health AIDL v%d current=%d overflow=2 invalid=1 average=120000 capacity=52 "
+        "full=6100000\n",
+        version, count);
+    return 0;
+}
