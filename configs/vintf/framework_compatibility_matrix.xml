@@ -7,6 +7,24 @@
      as optional so assemble_vintf validates cleanly under Android 17.
 -->
 <compatibility-matrix version="8.0" type="framework">
+    <!-- Additional AudioReach modules from the device audio policy. -->
+    <hal format="aidl" optional="true">
+        <name>android.hardware.audio.core</name>
+        <version>2</version>
+        <interface>
+            <name>IModule</name>
+            <instance>binaural_record</instance>
+            <instance>virtual</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
+        <name>vendor.oplus.hardware.virtual_device.audio</name>
+        <version>1</version>
+        <interface>
+            <name>IStatusProvider</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
     <!-- QTI Radio / IMS / Data -->
     <hal format="aidl" optional="true">
         <name>vendor.qti.hardware.radio.ims</name>

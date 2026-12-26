@@ -82,6 +82,17 @@ AB_OTA_POSTINSTALL_CONFIG += \
     FILESYSTEM_TYPE_vendor=erofs \
     POSTINSTALL_OPTIONAL_vendor=true
 
+# Runtime dependencies of camera, display and dynamically loaded audio HALs.
+PRODUCT_PACKAGES += \
+    android.hardware.audio.common-V1-ndk.vendor \
+    android.hardware.audio.core.sounddose-V1-ndk.vendor \
+    android.hardware.graphics.common-V5-ndk.vendor \
+    android.media.audio.common.types-V4-ndk.vendor \
+    libaudio_aidl_conversion_common_ndk.vendor \
+    libaudioaidlcommon.vendor \
+    libmediautils_vendor.vendor \
+    vendor.qti.hardware.display.allocator@4.0.vendor
+
 # Boot control (QTI AIDL)
 PRODUCT_PACKAGES += \
     android.hardware.boot-service.qti \
