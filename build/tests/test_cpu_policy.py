@@ -1,19 +1,64 @@
 # SPDX-License-Identifier: Apache-2.0
 """Replay the extracted Sun CPU selector using Android mksh and fake sysfs."""
+import os
 import re
+import shlex
+import shutil
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 TOP = Path(__file__).resolve().parents[5]
-SYSTEM = TOP / "out/target/product/hummer/system"
+PRODUCT = TOP / os.environ.get("ANDROID_PRODUCT_OUT", "out/target/product/hummer")
+SYSTEM = PRODUCT / "system"
 VENDOR = TOP / "vendor/oneplus/hummer/proprietary/vendor"
 
 
 def android_shell():
     return ["qemu-aarch64", "-E", f"LD_LIBRARY_PATH={SYSTEM}/lib64/bootstrap",
-            SYSTEM / "bin/bootstrap/linker64", SYSTEM / "bin/sh"]
+            SYSTEM / "bin/bootstrap/linker64", PRODUCT / "vendor/bin/sh"]
+
+
+def vendor_commands():
+    # Vendor mksh resets PATH. Replay its toybox applets with the same linker.
+    qemu = shutil.which("qemu-aarch64")
+    if not qemu:
+        raise FileNotFoundError("qemu-aarch64")
+    lib = f"{SYSTEM}/lib64/bootstrap:{PRODUCT}/vendor/lib64:{SYSTEM}/lib64"
+    link = [qemu, "-E", f"LD_LIBRARY_PATH={lib}", str(SYSTEM / "bin/bootstrap/linker64")]
+    return "".join(
+        f'{name}() {{ {shlex.join([*link, str(PRODUCT / "vendor/bin" / name)])} "$@"; }}\n'
+        for name in ("ls", "cat", "wc", "sed")
+    )
+
+
+def dispatch(soc_id, platform="sun", version=""):
+    text = (VENDOR / "bin/init.kernel.post_boot.sh").read_text()
+    body = "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
+    body = body.replace("/sys/devices/soc0/soc_id", "soc_id")
+    body = body.replace("/vendor/bin/sh /vendor/bin/", "echo ran ")
+    if any(name in body for name in ("/dev/", "/sys/", "/proc/", "/vendor/")):
+        raise ValueError("unmocked dispatcher operation")
+    mock = """
+getprop() {
+    case "$1" in
+        ro.board.platform) echo "$BOARD" ;;
+        ro.oplus.image.my_engineering.type) echo "$ENGINEERING" ;;
+        *) exit 3 ;;
+    esac
+}
+"""
+    with tempfile.TemporaryDirectory() as tmp:
+        if soc_id is not None:
+            (Path(tmp) / "soc_id").write_text(soc_id + "\n")
+        result = subprocess.run([*android_shell(), "-c", vendor_commands() + mock + body], cwd=tmp, text=True,
+                                env={"PATH": "/usr/bin:/bin", "LC_ALL": "C", "BOARD": platform,
+                                     "ENGINEERING": version}, capture_output=True, timeout=10, check=True)
+        errors = [s for s in result.stderr.splitlines() if "failed to find generated linker" not in s]
+        if errors:
+            raise AssertionError(errors)
+        return [s[4:] for s in result.stdout.splitlines() if s.startswith("ran ")]
 
 
 def simulate(script, policies, initial="schedutil", cluster_id=True, has_lpm=True):
@@ -44,7 +89,7 @@ def simulate(script, policies, initial="schedutil", cluster_id=True, has_lpm=Tru
         script = script.replace("/vendor/bin/sh /vendor/bin/", "echo selected ")
         if any(s in script for s in ("/dev/", "/sys/", "/vendor/", "/proc/")):
             raise ValueError("unmocked external operation")
-        result = subprocess.run([*shell, "-c", script, "selector", "2"], cwd=root,
+        result = subprocess.run([*shell, "-c", vendor_commands() + script, "selector", "2"], cwd=root,
                                 env={"PATH": "/usr/bin:/bin", "LC_ALL": "C"},
                                 capture_output=True, text=True, check=True, timeout=10)
         governors = [p.read_text().strip() for p in
@@ -56,6 +101,19 @@ class CpuPolicy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.script = (VENDOR / "bin/init.kernel.post_boot-sun.sh").read_text()
+
+    def test_soc_id_and_engineering_properties(self):
+        sun = "init.kernel.post_boot-sun.sh 2"
+        trace = "init.qti.kernel.debug-ftrace.sh"
+        for soc_id in ("618", "639", None, ""):
+            with self.subTest(soc_id=soc_id):
+                self.assertEqual(dispatch(soc_id, version="release"), [sun])
+        self.assertEqual(dispatch("618"), [sun])
+        self.assertEqual(dispatch("618", version="preversion"), [sun, trace])
+        self.assertEqual(dispatch(None, platform=""), [])
+        self.assertEqual(dispatch("777"), [])
+        self.assertEqual(dispatch("655"), ["init.kernel.post_boot-tuna.sh 4"])
+        self.assertEqual(dispatch("686"), ["init.kernel.post_boot-kera.sh 3"])
 
     def test_android_owns_foreground_weights(self):
         self.assertNotRegex(self.script, r"/dev/cpuctl/(?:foreground|top-app|ssfg|sstop)/cpu\.shares")
