@@ -113,6 +113,19 @@ class VendorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "audiohal-qti"):
             vendor.check_audio(self.root, files)
 
+    def test_sounddose_provider(self):
+        private, public = "libaudioutils_hummer.so", "libaudioutils.so"
+        impl, alsa = "libaudioserviceexampleimpl_hummer.so", "libalsautilsv2.so"
+        plugin = "vendor/lib64/hw/libaudiocorehal.qti.so"
+        objects = {"vendor/lib64/" + name: vendor.Dynamic(deps, (), name)
+                   for name, deps in ((private, ()), (public, ()), (impl, (private, alsa)), (alsa, (public,)))}
+        for deps in ((public, impl), (alsa, impl), (impl, private, public)):
+            objects[plugin] = vendor.Dynamic(deps, (), "libaudiocorehal.qti.so")
+            with self.assertRaisesRegex(ValueError, "SoundDose"):
+                vendor.check_sounddose(objects, plugin)
+        objects[plugin] = vendor.Dynamic((alsa, impl, private), (), "libaudiocorehal.qti.so")
+        vendor.check_sounddose(objects, plugin)
+
     def test_device_manifest_and_labels(self):
         manifest = self.root / "odm/etc/vintf/manifest/audio.xml"
         manifest.parent.mkdir(parents=True)

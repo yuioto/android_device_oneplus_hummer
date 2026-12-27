@@ -46,7 +46,11 @@ Use the matching public ColorOS 17 PKR110 full OTA for [extraction](../extract-f
 Run extraction again when the proprietary lists or library fixups change.
 The vendor audio core and its plug-ins must be tested together. The
 `_hummer` dependencies retain their private names to avoid replacing
-platform libraries. Keep the extracted contents outside source control.
+platform libraries. Each plug-in using the vendor StreamSwitcher also
+needs a direct dependency on `libaudioutils_hummer.so`. Otherwise the
+linker can resolve SoundDose to the platform MelProcessor with a different
+object layout. Check the five providers with the Hummer audio VM test
+after extraction. Keep the extracted contents outside source control.
 
 ## Kernel and thermal choices
 

@@ -104,6 +104,29 @@ def exports(root, path, method):
     return False
 
 
+def check_sounddose(objects, root):
+    # Check local-group breadth-first order, including indirect ALSA and NBAIO imports.
+    private = "libaudioutils_hummer.so"
+    public = "libaudioutils.so"
+    impl = "libaudioserviceexampleimpl_hummer.so"
+    order = {}
+    pending = [root]
+    for path in pending:
+        if path in order:
+            continue
+        order[path] = objects[path].soname
+        for dep in objects[path].needed:
+            target = resolve(objects, dep, path, objects[path].paths)
+            if target:
+                pending.append(target)
+    names = list(order.values())
+    if impl not in names:
+        return
+    first = next((name for name in names if name in (public, private)), None)
+    if first != private or private not in objects[root].needed or public in objects[root].needed:
+        raise ValueError(f"wrong SoundDose audio utils provider for {root}")
+
+
 def check_audio(root, objects):
     if "vendor/bin/hw/audiohalservice.qti" not in objects:
         raise ValueError("missing AudioReach HAL service")
@@ -120,6 +143,7 @@ def check_audio(root, objects):
         path = resolve(objects, library)
         if not path or objects[path].soname != posixpath.basename(library) or not exports(root, path, method):
             raise ValueError(f"missing audio library or entry point: {library} {method}")
+        check_sounddose(objects, path)
         services.add(name)
     if not AUDIO <= services:
         raise ValueError(f"missing audio plug-ins: {sorted(AUDIO - services)}")

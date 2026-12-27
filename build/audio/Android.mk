@@ -43,7 +43,7 @@ LOCAL_SHARED_LIBRARIES := \
     libaudio_aidl_conversion_common_ndk \
     libaudioplatformconverter.qti \
     libaudioserviceexampleimpl_hummer \
-    libaudioutils \
+    libaudioutils_hummer \
     libdiag \
     libexpat \
     libhardware \
@@ -65,7 +65,7 @@ LOCAL_SHARED_LIBRARIES := \
     android.media.audio.common.types-V3-ndk \
     libaudioaidlcommon \
     libaudioserviceexampleimpl_hummer \
-    libaudioutils \
+    libaudioutils_hummer \
     libhardware \
     libhidlbase \
     libmedia_helper \
@@ -83,7 +83,7 @@ LOCAL_SHARED_LIBRARIES := \
     android.media.audio.common.types-V4-ndk \
     libaudioaidlcommon \
     libaudioserviceexampleimpl_hummer \
-    libaudioutils \
+    libaudioutils_hummer \
     libbluetooth_audio_session_aidl_qti \
     libbluetooth_audio_session_qti \
     libhidlbase
@@ -98,7 +98,7 @@ LOCAL_SHARED_LIBRARIES := \
     libaudio_aidl_conversion_common_ndk \
     libaudioaidlcommon \
     libaudioserviceexampleimpl_hummer \
-    libaudioutils \
+    libaudioutils_hummer \
     libhardware \
     qti-audio-types-aidl-V1-ndk
 include $(LOCAL_PATH)/prebuilt.mk
@@ -114,7 +114,7 @@ LOCAL_SHARED_LIBRARIES := \
     libaudio_aidl_conversion_common_ndk \
     libaudioaidlcommon \
     libaudioserviceexampleimpl_hummer \
-    libaudioutils \
+    libaudioutils_hummer \
     libmedia_helper \
     libmediautils_vendor \
     libnbaio_mono \
