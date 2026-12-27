@@ -1,0 +1,47 @@
+From a603c258cfa6a9a595d324e6148855345f780da6 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Mon, 28 Dec 2026 07:44:32 +0800
+Subject: [PATCH] imsmedia: drop the stale setTestMode JNI registration
+
+JNIImsMediaService declares seven native methods. Registering an eighth
+one for setTestMode(I)V leaves ART with a pending NoSuchMethodError at
+library load. An arm64 ART trial using the matching service APK aborts
+before the media interface is ready.
+
+Remove the unused logging stub and its entry from gMethods. Leave the
+separate ImsMediaController Binder method intact.
+
+Tested both JNI tables against the original APKs on arm64 ART using
+two Android 7.3 kernel builds. All fourteen native methods register
+with the updated library. No modem or call services were started.
+
+Change-Id: I4fad57ceb1cc2b7d27456c451648dd9701e94713
+---
+ .../imsmedia/lib/libimsmedia/jni/libimsmediajni.cpp        | 7 -------
+ 1 file changed, 7 deletions(-)
+
+diff --git a/service/src/com/android/telephony/imsmedia/lib/libimsmedia/jni/libimsmediajni.cpp b/service/src/com/android/telephony/imsmedia/lib/libimsmedia/jni/libimsmediajni.cpp
+index bd0bd2a..fb3f645 100644
+--- a/service/src/com/android/telephony/imsmedia/lib/libimsmedia/jni/libimsmediajni.cpp
++++ b/service/src/com/android/telephony/imsmedia/lib/libimsmedia/jni/libimsmediajni.cpp
+@@ -202,12 +202,6 @@ static void JNIImsMediaService_setLogMode(JNIEnv*, jobject, jint logMode, jint d
+     ImsMediaTrace::IMSetDebugLogMode(debugLogMode);
+ }
+ 
+-static void JNIImsMediaService_seTestMode(JNIEnv*, jobject, jint testMode)
+-{
+-    // TODO Implement test mode
+-    ALOGD("[SetTestMode] TestMode[%d]", testMode);
+-}
+-
+ static JNINativeMethod gMethods[] = {
+         {"getInterface", "(I)J", (void*)JNIImsMediaService_getInterface},
+         {"sendMessage", "(JI[B)V", (void*)JNIImsMediaService_sendMessage},
+@@ -218,7 +212,6 @@ static JNINativeMethod gMethods[] = {
+         {"generateSprop", "([B)Ljava/lang/String;", (void*)JNIImsMediaUtil_generateSPROP},
+         {"setAssetManager", "(Landroid/content/res/AssetManager;)V", (void*)SetAssetManager},
+         {"setLogMode", "(II)V", (void*)JNIImsMediaService_setLogMode},
+-        {"setTestMode", "(I)V", (void*)JNIImsMediaService_seTestMode},
+ };
+ 
+ jint ImsMediaServiceJni_OnLoad(JavaVM* vm, JNIEnv* env)
