@@ -118,9 +118,10 @@ PRODUCT_PACKAGES += \
 PRODUCT_PACKAGES += \
     vendor.qti.hardware.memtrack-service
 
-# Sensors (AOSP MultiHAL daemon; loads QTI /vendor/lib64/hw/sensors.qti.so via hals.conf)
+# Match the QTI and dynamic sub-HALs listed in vendor/etc/sensors/hals.conf.
 PRODUCT_PACKAGES += \
-    android.hardware.sensors-service.multihal
+    android.hardware.sensors-service.multihal \
+    sensors.dynamic_sensor_hal
 
 # Thermal (QCOM CAF AIDL)
 PRODUCT_PACKAGES += \

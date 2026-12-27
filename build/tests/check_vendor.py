@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Validate the Hummer vendor namespace and the audio services in an assembled product."""
+"""Validate the Hummer vendor namespace, audio services and sensor sub-HALs."""
 import argparse
 import os
 import posixpath
@@ -186,14 +186,33 @@ def check_services(root):
             raise ValueError(f"missing audio services in {source}: {sorted(AUDIO_SERVICES - records)}")
 
 
+def check_sensors(root, objects):
+    # HalProxy reads whitespace-separated entries from both partitions.
+    files = [root / part / "etc/sensors/hals.conf" for part in ("vendor", "odm")]
+    names = [name for config in files if config.is_file() for name in config.read_text().split()]
+    if not names or len(names) != len(set(names)):
+        raise ValueError("missing or duplicate sensor sub-HAL entries")
+    for name in names:
+        path = resolve(objects, name)
+        if path is None and "/" not in name and f"odm/lib64/hw/{name}" in objects:
+            path = f"odm/lib64/hw/{name}"
+        if path is None:
+            raise ValueError(f"missing sensor sub-HAL {name}")
+        if not any(exports(root, path, method) for method in
+                   ("sensorsHalGetSubHal", "sensorsHalGetSubHal_2_1")):
+            raise ValueError(f"missing sensor sub-HAL entry point in {path}")
+    return len(names)
+
+
 def check(root, system):
     llndk = set((system / "etc/llndk.libraries.txt").read_text().split())
     objects = scan(root)
     check_dependencies(objects, llndk)
     count = check_audio(root, objects)
     check_services(root)
+    sensors = check_sensors(root, objects)
     print(f"Vendor namespace: {len(objects)} ARM64 ELF files, {count} audio entry points, "
-          f"{len(AUDIO_SERVICES)} ODM audio declarations and labels")
+          f"{len(AUDIO_SERVICES)} ODM audio declarations and labels, {sensors} sensor sub-HALs")
 
 
 if __name__ == "__main__":
