@@ -93,6 +93,11 @@ after extraction. Keep the extracted contents outside source control.
   the platform schema in this checkout does not accept. Each scenario
   needs a matching configuration. The HFP codec XML is supplied by
   the AOSP module and matches this stock release byte for byte.
+  Apply the [Bluetooth audio patch](../patches/hardware_interfaces/)
+  under `hardware/interfaces` if that tree still installs the two
+  platform schemas unconditionally. The product flag in device.mk
+  selects the vendor pair. Check for a single installer per file
+  after changing either the platform or the blob list.
 - Check both sensor configuration files against the assembled vendor
   namespace. The QSH and dynamic sensor sub-HALs need an exported
   MultiHAL entry point. Test ambient light events separately on hardware.

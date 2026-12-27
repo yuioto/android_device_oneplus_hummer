@@ -91,7 +91,8 @@ PRODUCT_PACKAGES += \
     libaudioserviceexampleimpl_hummer \
     libvirtualaudio_hummer
 
-# Bluetooth hands-free codec paths.
+# Match the vendor LE Audio configuration format.
+$(call soong_config_set_bool,hardware_interfaces_bluetooth,use_vendor_le_audio_schemas,true)
 PRODUCT_PACKAGES += hfp_codec_capabilities_xml
 
 # Camera and display plug-ins.
