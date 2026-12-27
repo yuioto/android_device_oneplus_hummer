@@ -24,6 +24,12 @@ The OnePlus Ace 5 Pro (codenamed _"hummer"_, model `PKR110`, OPLUS project `2481
 
 ## Kernel
 
+**Bring-up only.** The 7.3.2 RAM diagnostic loaded 184 modules on PKR110.
+Android image checks ran in QEMU. A complete Android boot on the phone,
+radio, cameras, power use and suspend remain unverified. Do not flash
+the generated OTA to a daily device. It can replace `init_boot`, `xbl`,
+`uefi` and `tz` even with `abl` excluded.
+
 This device tree integrates an unmodified Strict GKI `android18-7.3` kernel (`kernel/oneplus/sm8750`) together with its out-of-tree modules (`kernel/oneplus/sm8750-modules`) and devicetrees (`kernel/oneplus/sm8750-devicetrees`) via `build/tasks/kernel_73.mk`.
 
 The default build compiles the kernel and modules from source. It reads the compiler version from the checked-out ACK, uses the Android kernel build tools for DTC and depmod, and builds bindgen and the overlay utilities with Soong. Rust uses the Android platform selection when available, otherwise the matching ACK prebuilt or Android's stable toolchain. Updating an upstream checkout does not require changing a hard-coded DTC version in this tree.
@@ -61,7 +67,13 @@ git -C hardware/qcom-caf/common apply "$patchdir"/hardware_qcom-caf_common/*.pat
 git -C system/sepolicy apply "$patchdir"/system_sepolicy/*.patch
 git -C vendor/yaap apply "$patchdir"/vendor_yaap/*.patch
 git -C device/qcom/sepolicy_vndr/sm8750 apply "$patchdir"/device_qcom_sepolicy_vndr_sm8750/*.patch
+git -C hardware/interfaces apply "$patchdir"/hardware_interfaces/*.patch
+git -C vendor/qcom/opensource/power apply "$patchdir"/vendor_qcom_opensource_power/*.patch
 ```
+
+The last two changes select one matching pair of Bluetooth LE Audio
+schemas and update the QTI Power HAL's hint sessions. Check the source
+revisions and validation steps in [hardware notes](docs/hardware.md).
 
 3. On memory-limited hosts, the following optional patches stream Ninja and Android.mk output and let the Go runtime settings reach Soong. They affect host tools only. The example was tested with about 27 GiB RAM and disk-backed swap. Go's memory limit is a soft target. Keep headroom for the desktop, filesystem cache and other build processes.
 
