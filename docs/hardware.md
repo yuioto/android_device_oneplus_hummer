@@ -65,6 +65,11 @@ after extraction. Keep the extracted contents outside source control.
   transmit power scenarios on hardware before radio acceptance.
 - Keep the IPACM post-fs-data actions. They create the destination for
   the filter XML even when the optional diagnostics service is absent.
+- Keep the phone class and Bluetooth profile switches in product.prop
+  aligned with the stock phone and the AOSP phone defaults. Audio
+  offload properties alone leave the A2DP source, AVRCP target and HFP
+  gateway disabled. The OTA test checks the installed product image.
+  Test calls, media, controls and peripheral input with real peers.
 - Check both sensor configuration files against the assembled vendor
   namespace. The QSH and dynamic sensor sub-HALs need an exported
   MultiHAL entry point. Test ambient light events separately on hardware.

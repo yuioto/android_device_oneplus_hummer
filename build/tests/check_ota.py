@@ -380,6 +380,17 @@ def check_firmware(vendor):
     print("Verified normal and charger firmware mount points and WLAN configuration")
 
 
+def check_bluetooth_profiles(product):
+    props = fields(product.read_text())
+    require(props.get("bluetooth.device.class_of_device") == "90,2,12",
+            "Wrong Bluetooth phone class")
+    for role in ("a2dp.source", "avrcp.target", "bas.client", "gatt", "hfp.ag",
+                 "hid.device", "hid.host", "map.server", "opp", "pan.nap", "pan.panu",
+                 "pbap.server"):
+        key = f"bluetooth.profile.{role}.enabled"
+        require(props.get(key) == "true", f"Missing Bluetooth role {key}")
+
+
 def check_ipa(vendor):
     init = vendor / "etc/init"
     actions = ((init / "ipacm-diag.rc").read_text() + "\n" + (init / "ipacm.rc").read_text())
@@ -418,13 +429,14 @@ def check_wifi(root):
 
 
 def check_filesystems(images, host, tmp):
-    for name in ("system", "vendor", "odm"):
+    for name in ("system", "vendor", "odm", "product"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
     check_vendor.check(tmp, tmp / "system/system")
     check_firmware(tmp / "vendor")
     check_wifi(tmp)
     check_ipa(tmp / "vendor")
+    check_bluetooth_profiles(tmp / "product/etc/build.prop")
     check_task_profiles(tmp / "system/system", tmp / "vendor")
     check_memory_boot(tmp / "system/system", tmp / "vendor", host)
     check_sun_boot(tmp / "vendor")

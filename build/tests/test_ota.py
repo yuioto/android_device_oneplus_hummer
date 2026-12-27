@@ -198,6 +198,26 @@ class PayloadTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "Stale vbmeta digest"):
             ota.check_avb(images, self.root, self.root, "userdebug")
 
+    def test_bluetooth_profiles(self):
+        ota.check_bluetooth_profiles(ota.DEVICE / "product.prop")
+        props = self.root / "build.prop"
+        roles = [line.split("=", 1)[0] for line in (ota.DEVICE / "product.prop").read_text().splitlines()
+                 if line.startswith("bluetooth.profile.") and line.endswith(".enabled=true")]
+        self.assertEqual(len(set(roles)), 12)
+        phone = "bluetooth.device.class_of_device=90,2,12"
+        lines = ["ro.bluetooth.a2dp_offload.supported=true", phone] + [key + "=true" for key in roles]
+        props.write_text("\n".join(lines))
+        ota.check_bluetooth_profiles(props)
+        for value in ("", "bluetooth.device.class_of_device=0,0,0"):
+            props.write_text("\n".join(lines).replace(phone, value))
+            with self.assertRaisesRegex(ValueError, "Wrong Bluetooth phone class"):
+                ota.check_bluetooth_profiles(props)
+        for key in roles:
+            for value in ("", key + "=false"):
+                props.write_text("\n".join(lines).replace(key + "=true", value))
+                with self.assertRaisesRegex(ValueError, "Missing Bluetooth role"):
+                    ota.check_bluetooth_profiles(props)
+
     def test_ipacm_startup(self):
         inputs = [self.root / "bin/ipacm", self.root / "etc/IPACM_Filter_cfg.xml"]
         for path in inputs:
