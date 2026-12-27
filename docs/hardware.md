@@ -70,6 +70,11 @@ after extraction. Keep the extracted contents outside source control.
   offload properties alone leave the A2DP source, AVRCP target and HFP
   gateway disabled. The OTA test checks the installed product image.
   Test calls, media, controls and peripheral input with real peers.
+- Extract the two LE Audio JSON files together with their binary
+  FlatBuffers schemas. The phone's codec table uses device_cnt, which
+  the platform schema in this checkout does not accept. Each scenario
+  needs a matching configuration. The HFP codec XML is supplied by
+  the AOSP module and matches this stock release byte for byte.
 - Check both sensor configuration files against the assembled vendor
   namespace. The QSH and dynamic sensor sub-HALs need an exported
   MultiHAL entry point. Test ambient light events separately on hardware.

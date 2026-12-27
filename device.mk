@@ -91,6 +91,9 @@ PRODUCT_PACKAGES += \
     libaudioserviceexampleimpl_hummer \
     libvirtualaudio_hummer
 
+# Bluetooth hands-free codec paths.
+PRODUCT_PACKAGES += hfp_codec_capabilities_xml
+
 # Camera and display plug-ins.
 PRODUCT_PACKAGES += \
     android.hardware.graphics.common-V5-ndk.vendor \

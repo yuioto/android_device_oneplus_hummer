@@ -218,6 +218,35 @@ class PayloadTest(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, "Missing Bluetooth role"):
                     ota.check_bluetooth_profiles(props)
 
+    def test_bluetooth_audio_inputs(self):
+        aidl = self.root / "etc/aidl"
+        le = aidl / "le_audio"
+        le.mkdir(parents=True)
+        (aidl / "hfp").mkdir()
+        hfp = aidl / "hfp/hfp_codec_capabilities.xml"
+        hfp.write_text('<hfpOffloadSetting><configuration codec="CVSD"/>'
+                       '<configuration codec="MSBC"/></hfpOffloadSetting>')
+        schema = b"\x08\0\0\0BFBS"
+        for kind in ("configurations", "scenarios"):
+            (le / f"aidl_audio_set_{kind}.bfbs").write_bytes(schema)
+        (le / "aidl_audio_set_configurations.json").write_text('{"configurations":[{"name":"A"}]}')
+        cases = le / "aidl_audio_set_scenarios.json"
+        cases.write_text('{"scenarios":[{"name":"Media","configurations":["B","A"]}]}')
+        ota.check_bluetooth_audio(self.root, self.root)
+        cases.write_text('{"scenarios":[{"name":"Media","configurations":["B"]}]}')
+        with self.assertRaisesRegex(ValueError, "No matching LE Audio"):
+            ota.check_bluetooth_audio(self.root, self.root)
+        bfbs = le / "aidl_audio_set_scenarios.bfbs"
+        bfbs.write_bytes(b"placeholder")
+        with self.assertRaisesRegex(ValueError, "Invalid LE Audio schema"):
+            ota.check_bluetooth_audio(self.root, self.root)
+        bfbs.unlink()
+        with self.assertRaisesRegex(ValueError, "Missing or stale LE Audio"):
+            ota.check_bluetooth_audio(self.root, self.root)
+        hfp.write_text('<hfpOffloadSetting><configuration codec="CVSD"/></hfpOffloadSetting>')
+        with self.assertRaisesRegex(ValueError, "Incomplete HFP"):
+            ota.check_bluetooth_audio(self.root, self.root)
+
     def test_ipacm_startup(self):
         inputs = [self.root / "bin/ipacm", self.root / "etc/IPACM_Filter_cfg.xml"]
         for path in inputs:
