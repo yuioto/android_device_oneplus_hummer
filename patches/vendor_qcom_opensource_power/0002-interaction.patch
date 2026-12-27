@@ -1,0 +1,60 @@
+From 1a75a9b0fc279616ba4dc5b89585ed653c1aed07 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Mon, 28 Dec 2026 05:17:43 +0800
+Subject: [PATCH 2/3] power: cancel interaction boosts on negative AIDL
+ durations
+
+The AIDL contract assigns negative durations to cancellation. Release
+any active lock and clear the deduplication window before applying the
+minimum boost duration. Preserve the fallback mode without an idle fd.
+Wake an active waiter and keep the next request independent of it.
+
+Sample the worker's duration under the state mutex. Cancellation can
+otherwise update the duration as a waiter starts reading it.
+
+Test idle, queued, waiting, restarted and no-idle-fd paths, including
+repeated cancellation, failed handles and immediate relaunch.
+
+diff --git a/power-common.c b/power-common.c
+index e1c714a..950fdba 100644
+--- a/power-common.c
++++ b/power-common.c
+@@ -190,9 +190,10 @@ void* interaction_routine(void *vargp) {
+         }
+
+         mState = INTERACTION_STATE_WAITING;
++        const int duration = s_previous_duration;
+         pthread_mutex_unlock(&interaction_lock);
+
+-        waitForIdle(kWaitDuration, s_previous_duration);
++        waitForIdle(kWaitDuration, duration);
+         release();
+     }
+     return NULL;
+@@ -245,6 +246,17 @@ void process_interaction_hint(void* data) {
+
+     if (data) {
+         int input_duration = *((int*)data);
++        if (input_duration < 0) {
++            if (mState == INTERACTION_STATE_WAITING)
++                abortWaitLocked();
++            if (mState != INTERACTION_STATE_UNINITIALIZED)
++                mState = INTERACTION_STATE_IDLE;
++            release_boost(prev_interaction_handle);
++            prev_interaction_handle = -1;
++            s_previous_duration = 0;
++            pthread_mutex_unlock(&interaction_lock);
++            return;
++        }
+         if (input_duration > duration) {
+             duration = (input_duration > kMaxInteractiveDuration) ? kMaxInteractiveDuration
+                                                                   : input_duration;
+@@ -258,7 +270,7 @@ void process_interaction_hint(void* data) {
+         // don't hint if it's been less than 250ms since last boost
+         // also detect if we're doing anything resembling a fling
+         // support additional boosting in case of flings
+-        if (elapsed_time < 250000 && duration <= kMinInteractiveDuration) {
++        if (s_previous_duration && elapsed_time < 250000 && duration <= kMinInteractiveDuration) {
+             pthread_mutex_unlock(&interaction_lock);
+             return;
+         }

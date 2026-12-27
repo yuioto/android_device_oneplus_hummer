@@ -42,6 +42,24 @@ tree does not define a lunch target.
 | `hardware/oneplus` | Optional alert slider key handler and calibration |
 | `tools/extract-utils`, `vendor/oneplus/hummer` | Extraction utilities and generated device-specific inputs |
 
+For the QTI Power HAL at `0ff2f721ec01df8ef574e33c781d95eebc3a5feb`,
+review the [Power HAL patches](../patches/vendor_qcom_opensource_power/)
+against `vendor/qcom/opensource/power`. Apply any missing changes in
+order from the Android source root. Skip changes already present in
+your tree.
+
+```sh
+power=vendor/qcom/opensource/power
+series="$PWD/device/oneplus/hummer/patches/vendor_qcom_opensource_power"
+git -C "$power" apply --check "$series"/*.patch &&
+    git -C "$power" apply "$series"/*.patch
+```
+
+Check that the aggregate support masks match individual queries and
+that cancelled interactions and paused sessions release their requests.
+The platform may lack WALT task load boost support. Measure scheduling,
+frame timing, thermal behaviour and power on the running system.
+
 Use the matching public ColorOS 17 PKR110 full OTA for [extraction](../extract-files.py).
 Run extraction again when the proprietary lists or library fixups change.
 The vendor audio core and its plug-ins must be tested together. The
@@ -65,6 +83,16 @@ after extraction. Keep the extracted contents outside source control.
   transmit power scenarios on hardware before radio acceptance.
 - Keep the IPACM post-fs-data actions. They create the destination for
   the filter XML even when the optional diagnostics service is absent.
+- Keep the phone class and Bluetooth profile switches in product.prop
+  aligned with the stock phone and the AOSP phone defaults. Audio
+  offload properties alone leave the A2DP source, AVRCP target and HFP
+  gateway disabled. The OTA test checks the installed product image.
+  Test calls, media, controls and peripheral input with real peers.
+- Extract the two LE Audio JSON files together with their binary
+  FlatBuffers schemas. The phone's codec table uses device_cnt, which
+  the platform schema in this checkout does not accept. Each scenario
+  needs a matching configuration. The HFP codec XML is supplied by
+  the AOSP module and matches this stock release byte for byte.
 - Check both sensor configuration files against the assembled vendor
   namespace. The QSH and dynamic sensor sub-HALs need an exported
   MultiHAL entry point. Test ambient light events separately on hardware.

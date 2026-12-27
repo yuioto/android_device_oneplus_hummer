@@ -11,6 +11,7 @@ import struct
 import subprocess
 import sys
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 from pathlib import Path
 
@@ -380,6 +381,42 @@ def check_firmware(vendor):
     print("Verified normal and charger firmware mount points and WLAN configuration")
 
 
+def check_bluetooth_profiles(product):
+    props = fields(product.read_text())
+    require(props.get("bluetooth.device.class_of_device") == "90,2,12",
+            "Wrong Bluetooth phone class")
+    for role in ("a2dp.source", "avrcp.target", "bas.client", "gatt", "hfp.ag",
+                 "hid.device", "hid.host", "map.server", "opp", "pan.nap", "pan.panu",
+                 "pbap.server"):
+        key = f"bluetooth.profile.{role}.enabled"
+        require(props.get(key) == "true", f"Missing Bluetooth role {key}")
+
+
+def check_bluetooth_audio(vendor, extracted):
+    aidl = vendor / "etc/aidl"
+    hfp = ET.parse(aidl / "hfp/hfp_codec_capabilities.xml").getroot()
+    require(hfp.tag == "hfpOffloadSetting" and
+            {"CVSD", "MSBC"} <= {x.get("codec") for x in hfp.findall("configuration")},
+            "Incomplete HFP codec settings")
+    data = {}
+    for kind in ("configurations", "scenarios"):
+        name = f"aidl_audio_set_{kind}"
+        for ext in (".bfbs", ".json"):
+            path = Path("etc/aidl/le_audio") / (name + ext)
+            require((vendor / path).is_file() and (extracted / path).is_file() and
+                    sha256(vendor / path) == sha256(extracted / path),
+                    f"Missing or stale LE Audio input {path}")
+        base = aidl / "le_audio" / name
+        require(base.with_suffix(".bfbs").read_bytes()[4:8] == b"BFBS",
+                f"Invalid LE Audio schema {name}")
+        data[kind] = json.loads(base.with_suffix(".json").read_text())[kind]
+        require(data[kind], f"Empty LE Audio {kind}")
+    names = unique((x["name"] for x in data["configurations"]), "LE Audio configurations")
+    for scenario in data["scenarios"]:
+        require(names.intersection(scenario["configurations"]),
+                f"No matching LE Audio configuration for {scenario['name']}")
+
+
 def check_ipa(vendor):
     init = vendor / "etc/init"
     actions = ((init / "ipacm-diag.rc").read_text() + "\n" + (init / "ipacm.rc").read_text())
@@ -418,13 +455,15 @@ def check_wifi(root):
 
 
 def check_filesystems(images, host, tmp):
-    for name in ("system", "vendor", "odm"):
+    for name in ("system", "vendor", "odm", "product"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
     check_vendor.check(tmp, tmp / "system/system")
     check_firmware(tmp / "vendor")
     check_wifi(tmp)
     check_ipa(tmp / "vendor")
+    check_bluetooth_profiles(tmp / "product/etc/build.prop")
+    check_bluetooth_audio(tmp / "vendor", ANDROID / "vendor/oneplus/hummer/proprietary/vendor")
     check_task_profiles(tmp / "system/system", tmp / "vendor")
     check_memory_boot(tmp / "system/system", tmp / "vendor", host)
     check_sun_boot(tmp / "vendor")

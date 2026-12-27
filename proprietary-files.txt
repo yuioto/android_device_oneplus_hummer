@@ -190,7 +190,9 @@ vendor/etc/acdbdata/sun_mtp/MTP_acdb_cal.acdb
 vendor/etc/acdbdata/sun_mtp/MTP_workspaceFileXml.qwsp
 vendor/etc/acdbdata/sun_qrd/QRD_acdb_cal.acdb
 vendor/etc/acdbdata/sun_qrd/QRD_workspaceFileXml.qwsp
+vendor/etc/aidl/le_audio/aidl_audio_set_configurations.bfbs
 vendor/etc/aidl/le_audio/aidl_audio_set_configurations.json
+vendor/etc/aidl/le_audio/aidl_audio_set_scenarios.bfbs
 vendor/etc/aidl/le_audio/aidl_audio_set_scenarios.json
 vendor/etc/audio/audio_module_config_primary.xml
 vendor/etc/audio/sku_kera/audio_effects.conf

@@ -1,0 +1,65 @@
+From f7d85921515fa410180ffc7282d9e1471ac9ae21 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Mon, 28 Dec 2026 05:17:43 +0800
+Subject: [PATCH] power: report the modes and boosts this HAL advertises
+
+The generic all-on mask diverges from the QTI per-value query paths.
+When a client calls getSupportInfo(), use those same paths, including
+board extensions and the current expensive-rendering policy. Keep
+other fields independent and unchanged.
+
+Test the AIDL revision 7 enum lists with the same comparison as the
+Android Power VTS hasSupportInfo case. Exercise both expensive-rendering
+states, optional board extensions and empty responses.
+
+diff --git a/Power.cpp b/Power.cpp
+index 0a46f4c..f0a1682 100644
+--- a/Power.cpp
++++ b/Power.cpp
+@@ -225,23 +225,26 @@ ndk::ScopedAStatus Power::getHintSessionPreferredRate(int64_t* outNanoseconds) {
+     *outNanoseconds = getSessionPreferredRate();
+     return ndk::ScopedAStatus::ok();
+ }
+
+-template <class T>
+-constexpr size_t enum_size() {
+-    return static_cast<size_t>(*(ndk::enum_range<T>().end() - 1)) + 1;
+-}
+-
+ template <class E>
+-int64_t bitsForEnum() {
+-    return static_cast<int64_t>(std::bitset<enum_size<E>()>().set().to_ullong());
++int64_t bitsForEnum(Power& power, ndk::ScopedAStatus (Power::*query)(E, bool*)) {
++    uint64_t bits = 0;
++    for (E value : ndk::enum_range<E>()) {
++        bool supported = false;
++        const auto bit = static_cast<uint32_t>(value);
++        if (bit < 64 && (power.*query)(value, &supported).isOk() && supported) {
++            bits |= uint64_t{1} << bit;
++        }
++    }
++    return static_cast<int64_t>(bits);
+ }
+
+ ndk::ScopedAStatus Power::getSupportInfo(SupportInfo* _aidl_return) {
+     LOG(INFO) << "Power getSupportInfo";
+     static SupportInfo supportInfo = {.usesSessions = false,
+-                                      .boosts = bitsForEnum<Boost>(),
+-                                      .modes = bitsForEnum<Mode>(),
++                                      .boosts = 0,
++                                      .modes = 0,
+                                       .sessionHints = 0,
+                                       .sessionModes = 0,
+                                       .sessionTags = 0,
+                                       .compositionData =
+@@ -257,8 +260,10 @@ ndk::ScopedAStatus Power::getSupportInfo(SupportInfo* _aidl_return) {
+                                               .cpuMinIntervalMillis = 0,
+                                               .gpuMinIntervalMillis = 0,
+                                       }};
+     *_aidl_return = supportInfo;
++    _aidl_return->boosts = bitsForEnum(*this, &Power::isBoostSupported);
++    _aidl_return->modes = bitsForEnum(*this, &Power::isModeSupported);
+     return ndk::ScopedAStatus::ok();
+ }
+
+ ndk::ScopedAStatus Power::getCpuHeadroom(const CpuHeadroomParams&, CpuHeadroomResult*) {
