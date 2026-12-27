@@ -224,6 +224,15 @@ blob_fixups: blob_fixups_user_type = {
         ),
     'vendor/etc/init/hw/init.qti.kernel.target.rc': blob_fixup().call(order_firmware_actions),
     'vendor/etc/init/hw/init.target.rc': blob_fixup().call(order_firmware_actions, charger=True),
+    # Keep /data/vendor/ipa for IPACM filters without starting an absent diagnostic binary.
+    'vendor/etc/init/ipacm-diag.rc': blob_fixup()
+        .regex_replace(
+            r'(?m)^service vendor\.ipacm-diag /system/vendor/bin/ipacm-diag\r?\n'
+            r'    class main\r?\n    user radio\r?\n'
+            r'    socket ipacm_log_file dgram 660 radio radio\r?\n'
+            r'    group radio diag oem_2901(?:\r?\n)?\Z',
+            '',
+        ),
     'odm/lib64/libsensorbridge.so': blob_fixup()
         .replace_needed(
             'android.hardware.sensors-V2-ndk.so',
