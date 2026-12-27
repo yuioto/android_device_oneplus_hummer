@@ -70,10 +70,13 @@ umask 022
 patchdir="$PWD/device/oneplus/hummer/patches"
 git -C build/blueprint apply "$patchdir"/build_blueprint/*.patch
 git -C build/soong apply "$patchdir"/build_soong/*.patch
+git -C build/make apply "$patchdir"/build_make/*.patch
 export GOMEMLIMIT=20GiB GOGC=32 GOMAXPROCS=5
 ```
 
 The patches keep bootstrap environment assignments in a stable order. Use decimal `GOGC` or `off` and express `GOMEMLIMIT` as `off`, bytes, or an integer with a `B`, `KiB`, `MiB`, `GiB` or `TiB` suffix. The host Go runtime may reject malformed settings before Soong starts. Generated makefiles honor the process umask. A failed translation leaves the last complete makefile in place and returns an error.
+
+The optional Make patch keeps the minute in `ro.yaap.fingerprint` from triggering a full Soong analysis on each build. Products with artifact path requirements still pass both system property lists to fsgen. All products continue to generate `build.prop` from the current values in `soong_extra_config.mk`. When updating the platform, check for new consumers of `ProductSystemProperties` and `ProductSystemDefaultProperties` before applying this patch.
 
 4. Extract the matched vendor, ODM and firmware files as described above, then run a source build. The example puts temporary files on disk and limits both Ninja and the nested kernel build. Adjust job counts for your host.
 

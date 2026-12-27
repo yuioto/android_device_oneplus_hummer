@@ -1,0 +1,17 @@
+diff --git a/core/soong_config.mk b/core/soong_config.mk
+index c76528cba2..d802c09285 100644
+--- a/core/soong_config.mk
++++ b/core/soong_config.mk
+@@ -617,8 +617,12 @@ $(call add_json_map, PartitionVarsForSoongMigrationOnlyDoNotUse)
+   define collapse-prop-pairs
+   $(subst ",,$(call collapse-pairs,$(call collapse-pairs,$$($(1)),?=),=))
+   endef
++  # Only fsgen's per-product artifact checks use these copies.
++  # soong_extra_config.mk still exports the full lists for build.prop.
++ifneq ($(strip $(ARTIFACT_PATH_REQUIREMENT_PRODUCTS)),)
+   $(call add_json_list, ProductSystemProperties, $(call collapse-prop-pairs,PRODUCT_SYSTEM_PROPERTIES))
+   $(call add_json_list, ProductSystemDefaultProperties, $(call collapse-prop-pairs,PRODUCT_SYSTEM_DEFAULT_PROPERTIES))
++endif
+ 
+   define add_json_list_map_from_makefiles
+     $(call add_json_map, $(1))
