@@ -1,0 +1,53 @@
+From b03b0ba7575c8f487f9ccadc9fbc7d6f6012d0eb Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Mon, 28 Dec 2026 05:17:43 +0800
+Subject: [PATCH 3/3] power: release per-task boosts when a hint session pauses
+
+The framework pauses the session when a process loses permission to
+submit work. Drop the per-task lock along with the separate CPU hint,
+clear the downshift counter and reject reports while inactive. Avoid
+renewing the same hint on duplicate resume calls.
+
+Mark the session active before dispatching CPU_LOAD_RESUME so its own
+state check allows the request. Rebuild per-task boosts from fresh work
+reports after the transition.
+
+Exercise accepted and rejected perf requests, interrupted reports,
+shared thread IDs and repeated pause, resume and close calls.
+
+diff --git a/PowerHintSession.cpp b/PowerHintSession.cpp
+index 165272a..b905c15 100644
+--- a/PowerHintSession.cpp
++++ b/PowerHintSession.cpp
+@@ -298,6 +298,7 @@ ndk::ScopedAStatus PowerHintSessionImpl::updateTargetWorkDuration(int64_t in_tar
+
+ ndk::ScopedAStatus PowerHintSessionImpl::reportActualWorkDuration(
+         const std::vector<::aidl::android::hardware::power::WorkDuration>& in_durations) {
++    if (!isSessionActive(this)) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+     // TODO: top app is game check
+     int64_t targetWorkDurationNanos = mTargetWorkDurationNanos;
+     if (targetWorkDurationNanos == -1 || in_durations.empty()) {
+@@ -329,8 +330,10 @@ ndk::ScopedAStatus PowerHintSessionImpl::reportActualWorkDuration(
+
+ ndk::ScopedAStatus PowerHintSessionImpl::pause() {
+     LOG(INFO) << "PowerHintSessionImpl::pause ";
+-    if (isSessionAlive(this)) {
++    if (isSessionActive(this)) {
+         sendHint(aidl::android::hardware::power::SessionHint::CPU_LOAD_RESET);
++        taskLoadBoost(LOAD_RESET);
++        mConsecutiveDownCount = 0;
+         setSessionActivity(this, false);
+     }
+     return ndk::ScopedAStatus::ok();
+@@ -338,9 +341,9 @@ ndk::ScopedAStatus PowerHintSessionImpl::pause() {
+
+ ndk::ScopedAStatus PowerHintSessionImpl::resume() {
+     LOG(INFO) << "PowerHintSessionImpl::resume ";
+-    if (isSessionAlive(this)) {
+-        sendHint(aidl::android::hardware::power::SessionHint::CPU_LOAD_RESUME);
++    if (isSessionAlive(this) && !isSessionActive(this)) {
+         setSessionActivity(this, true);
++        sendHint(aidl::android::hardware::power::SessionHint::CPU_LOAD_RESUME);
+     }
+     return ndk::ScopedAStatus::ok();
+ }
