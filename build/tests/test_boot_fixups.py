@@ -41,6 +41,20 @@ def transform(name, text, **kwargs):
 
 
 class BootFixups(unittest.TestCase):
+    def test_wifi_import(self):
+        key = "vendor/etc/init/hw/init.qcom.rc"
+        fixup = FIXUPS["module"].blob_fixups[key]
+        folder = "/odm/etc/init/hw/"
+        drop = "import " + folder + "init.oplus.wifi.rc"
+        keep = "import " + folder + "init.oplus.bt.rc\n" + drop + ".backup\n# " + drop + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "init.qcom.rc"
+            for line in (drop, drop + "\n", "\t" + drop + "  \r\n"):
+                path.write_text(keep + line)
+                for _ in range(2):
+                    fixup.run(None, None, str(path))
+                    self.assertEqual(path.read_text(), keep)
+
     def test_firmware_before_pas(self):
         line = "    exec_start gki.modprobe\n"
         self.assertEqual(transform("enable_firmware_requests", line + START + LOADER),

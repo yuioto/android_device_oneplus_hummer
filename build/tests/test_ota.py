@@ -198,6 +198,35 @@ class PayloadTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "Stale vbmeta digest"):
             ota.check_avb(images, self.root, self.root, "userdebug")
 
+    def test_peach_wifi(self):
+        rc = self.root / "vendor/etc/init/hw/init.qcom.rc"
+        rc.parent.mkdir(parents=True)
+        cmd = "service cnss-daemon /system/vendor/bin/cnss-daemon -n -l\n"
+        dirs = ["/mnt/vendor/persist/wlan", "/data/vendor/wifi", "/data/vendor/wifi/sockets",
+                "/data/vendor/wifi/wpa", "/data/vendor/wifi/wpa/sockets"]
+        setup = "".join(f"    mkdir {name} 0770 wifi wifi\n" for name in dirs)
+        rc.write_text(setup + cmd)
+        for name in ("vendor/bin/cnss-daemon", "odm/etc/wifi/peach/bdwlan.elf",
+                     "odm/etc/wifi/peach/bdwlan1.elf", "odm/etc/wifi/peach/regdb.bin",
+                     "odm/etc/wifi/wifisar.cfg", "odm/etc/wifi/sar-vendor-cmd.xml"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"data")
+        ota.check_wifi(self.root)
+        for bad, reason in ((setup, "CNSS"), (cmd, "directory"),
+                            ("import /odm/etc/init/hw/init.oplus.wifi.rc\n", "import")):
+            rc.write_text(bad)
+            with self.assertRaisesRegex(ValueError, reason):
+                ota.check_wifi(self.root)
+        rc.write_text(setup + cmd)
+        (self.root / "odm/etc/wifi/peach/bdwlan1.elf").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "bdwlan1"):
+            ota.check_wifi(self.root)
+        (self.root / "odm/bin").mkdir()
+        (self.root / "odm/bin/init.oplus.wifi.sh").touch()
+        with self.assertRaisesRegex(ValueError, "Stale Wi-Fi input"):
+            ota.check_wifi(self.root)
+
     def test_firmware_mounts(self):
         root = self.root
         (root / "etc").mkdir()

@@ -2323,7 +2323,6 @@ odm/etc/init/init.network.rc
 odm/etc/init/init.omcf.rc
 odm/etc/init/init.oplus.bt.rc
 odm/etc/init/init.oplus.storage.io_metrics.rc
-odm/etc/init/init.vendor.oplus.connectivity.rc
 odm/etc/init/init.vendor.soccp_logger_daemon.rc
 odm/etc/init/selftest_property.rc
 odm/etc/init/subsys_daemon.rc
@@ -3849,14 +3848,10 @@ vendor/lib64/libssc_default_listener.so
 vendor/lib64/sensors.qsh.so;DISABLE_DEPS;DISABLE_CHECKELF
 vendor/lib64/vendor.qti.hardware.sensorscalibrate-V1-ndk.so
 
-# Wi-Fi (WCN7850) (61)
+# Wi-Fi (Peach v2)
 odm/bin/hw/vendor.oplus.hardware.wifi-aidl-service
-odm/bin/init.oplus.wifi.sh
 odm/bin/init.vendor.wifi.smart_antenna_switch.sh
 odm/bin/init.vendor.wifiaction.sh
-odm/bin/wifisar
-odm/bin/wlan_ko_insmod.sh
-odm/etc/init/hw/init.oplus.wifi.rc
 odm/etc/init/vendor.oplus.hardware.wifi-aidl-service-qcom.rc
 odm/etc/vintf/manifest/oplus_aidl_wifi_service_device_manifest.xml
 odm/etc/wifi.cfg
@@ -3873,7 +3868,6 @@ odm/etc/wifi/wifisar.cfg
 vendor/bin/cnss-daemon
 vendor/bin/wifilearner
 vendor/bin/xtwifi-client
-vendor/etc/init/init.vendor.wlan.rc
 vendor/etc/init/vendor.qti.hardware.wifi.wifilearner-service.rc
 vendor/etc/seccomp_policy/gnss@2.0-xtwifi-client.policy
 vendor/etc/vintf/manifest/vendor.oplus.hardware.wifi.supplicant.xml

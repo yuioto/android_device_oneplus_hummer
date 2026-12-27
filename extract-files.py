@@ -179,7 +179,9 @@ blob_fixups: blob_fixups_user_type = {
         'vendor/etc/media_codecs.xml',
         'vendor/etc/media_codecs_sun.xml',
     ): blob_fixup().call(match_sun_vp9_points),
-    'vendor/etc/init/hw/init.qcom.rc': blob_fixup().call(use_android_cgroups),
+    'vendor/etc/init/hw/init.qcom.rc': blob_fixup()
+        .call(use_android_cgroups)
+        .regex_replace(r'(?m)^[ \t]*import[ \t]+/odm/etc/init/hw/init\.oplus\.wifi\.rc[ \t]*(?:\r?\n|\Z)', ''),
     'vendor/etc/init/hw/init.qti.kernel.rc': blob_fixup()
         .call(enable_firmware_requests)
         .call(use_android_cgroups),
