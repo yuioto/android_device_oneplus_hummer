@@ -44,7 +44,7 @@ include $(KERNEL_73_DEVICE_DIR)/build/tasks/kernel_73.mk
 
 
 class KernelRules(unittest.TestCase):
-    def graph(self, cache="", extra=""):
+    def graph(self, cache="", extra="", output=None):
         with tempfile.TemporaryDirectory() as tmp:
             out = Path(tmp)
             mk = out / "test.mk"
@@ -54,15 +54,23 @@ class KernelRules(unittest.TestCase):
             for key in list(env):
                 if key.startswith(("KERNEL_73_", "RUST_PREBUILTS_")):
                     del env[key]
+            target = out / output if output else "kernel_73"
             subprocess.run([BIN / "ckati", "--ninja", f"--ninja_dir={out}", "--ninja_suffix=-test",
-                            "-f", mk, "kernel_73"], check=True, cwd=ROOT, env=env)
+                            "-f", mk, target], check=True, cwd=ROOT, env=env)
             ninja = out / "build-test.ninja"
-            cmds = subprocess.check_output([BIN / "ninja", "-f", ninja, "-t", "commands", "kernel_73"],
+            cmds = subprocess.check_output([BIN / "ninja", "-f", ninja, "-t", "commands", target],
                                            text=True, cwd=ROOT, env=env)
             stamp = out / "obj/KERNEL_73_BUILD/kernel_73.stamp"
-            edge, = (line for line in ninja.read_text().splitlines()
-                     if line.startswith(f"build {stamp} | "))
+            lines = ninja.read_text().splitlines()
+            edge, = (line for line in lines if line.startswith(f"build {stamp} | "))
             outputs, inputs = edge.split(": ", 1)
+            start = lines.index("rule " + inputs.split()[0])
+            rule = []
+            for line in lines[start + 1:]:
+                if not line.startswith((" ", "\t")):
+                    break
+                rule.append(line.strip())
+            self.assertIn("restat = 1", rule)
             actual = set(outputs.split(" | ", 1)[1].split())
             layout = (DEVICE / "build/kernel_73.layout").read_text().splitlines()
             expected = {str(out / name.replace("vendor_boot/", "vendor_ramdisk/")) for name in layout}
@@ -71,6 +79,17 @@ class KernelRules(unittest.TestCase):
             self.assertSetEqual(actual, expected)
             self.assertIn("stage_kernel.py", cmds)
             return inputs, cmds
+
+    def test_implicit_outputs_keep_restat(self):
+        layout = (DEVICE / "build/kernel_73.layout").read_text().splitlines()
+        modules = [next(name for name in layout if name.startswith(part + "/"))
+                   for part in ("system_dlkm", "vendor_boot", "vendor_dlkm")]
+        dist = "obj/KERNEL_73_BUILD/dist/"
+        for output in ("kernel", "dtb.img", "dtbo.img", dist + "SHA256SUMS", dist + "kernel.release",
+                       *(name.replace("vendor_boot/", "vendor_ramdisk/") for name in modules)):
+            for cache in ("", "local-dist"):
+                with self.subTest(output=output, cache=cache):
+                    self.graph(cache=cache, output=output)
 
     def test_source(self):
         inputs, commands = self.graph()

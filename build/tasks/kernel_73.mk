@@ -59,11 +59,12 @@ $(vendor_ramdisk_intermediates)/file_list.txt: PRIVATE_FILES += $(KERNEL_73_BOOT
 $(system_dlkmimage_intermediates)/file_list.txt $(vendor_dlkmimage_intermediates)/file_list.txt \
     $(vendor_ramdisk_intermediates)/file_list.txt: $(KERNEL_73_LAYOUT)
 
-# Rebuild missing outputs even if the previous stamp survived a partial clean.
-.KATI_RESTAT: $(KERNEL_73_STAMP)
-$(KERNEL_73_STAMP): .KATI_IMPLICIT_OUTPUTS := $(KERNEL_73_INSTALLED) \
+# Kati looks up restat on the output that first reaches this edge.
+KERNEL_73_OUTPUTS := $(KERNEL_73_INSTALLED) \
     $(KERNEL_73_DIST_DIR)/Image $(KERNEL_73_DIST_DIR)/dtb.img $(BOARD_PREBUILT_DTBOIMAGE) \
     $(KERNEL_73_DIST_DIR)/SHA256SUMS $(KERNEL_73_DIST_DIR)/kernel.release
+.KATI_RESTAT: $(KERNEL_73_STAMP) $(KERNEL_73_OUTPUTS)
+$(KERNEL_73_STAMP): .KATI_IMPLICIT_OUTPUTS := $(KERNEL_73_OUTPUTS)
 $(KERNEL_73_STAMP): .KATI_DEPFILE := $(KERNEL_73_STAMP).d
 $(KERNEL_73_STAMP): $(KERNEL_73_STAGE) $(dir $(KERNEL_73_STAGE))boot_modules.py $(KERNEL_73_LAYOUT) $(KERNEL_73_OPENSSL) \
     $(addprefix $(TARGET_KERNEL_MODULES_SOURCE)/build/,pack_dist.py verify_dist.py verify_hummer_dtb.py gki_signing.py) \
