@@ -125,6 +125,33 @@ switching profiles. The Health implementation expects Oplus charger v2
 battery current in discharge-positive mA and exports charge-positive µA.
 Recheck that assumption when changing the fuel gauge or power driver.
 
+## Optional AOSP IMS media trial
+
+The default product does not install the AOSP IMS trial services. For an
+isolated trial at `packages/modules/ImsMedia` revision `0101cb4caf48`,
+the native table tries to register `setTestMode(I)V` on a class that has
+no such method. ART aborts while loading `libimsmedia.so`. The
+[optional patch](../patches/packages_modules_ImsMedia/0001-imsmedia-drop-obsolete-setTestMode-registration.patch)
+removes the stale registration and its logging stub. It leaves the Binder
+method on `ImsMediaController` intact.
+
+Check the revision and the Java declarations before applying the patch
+in a trial checkout. Skip it if upstream has reconciled the two tables.
+After selecting the trial product, run these commands from the Android root.
+
+```bash
+umask 022
+fix="$PWD/device/oneplus/hummer/patches/packages_modules_ImsMedia/0001-imsmedia-drop-obsolete-setTestMode-registration.patch"
+git -C packages/modules/ImsMedia apply --check "$fix" &&
+    git -C packages/modules/ImsMedia apply "$fix" &&
+    m libimsmedia ImsMediaService
+```
+
+The matching APK and patched library registered all seven media methods
+on arm64 ART. The vendor VINTF manifests do not declare the standard AOSP
+`IRadioIms` endpoint expected by this trial. Keep the services out of the
+product until a compatible provider and radio path have been validated.
+
 ## Offline validation
 
 Run from the Android root after building the chosen product. Set `ota`
