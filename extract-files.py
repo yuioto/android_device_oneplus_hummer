@@ -230,7 +230,8 @@ blob_fixups: blob_fixups_user_type = {
         'vendor/lib64/hw/libaudiocorehal.default.so',
         'vendor/lib64/hw/libaudiocorehal.qti.so',
     ): blob_fixup()
-        .replace_needed('libaudioserviceexampleimpl.so', 'libaudioserviceexampleimpl_hummer.so'),
+        .replace_needed('libaudioserviceexampleimpl.so', 'libaudioserviceexampleimpl_hummer.so')
+        .replace_needed('libaudioutils.so', 'libaudioutils_hummer.so'),
     'vendor/lib64/libaudioserviceexampleimpl_hummer.so': blob_fixup()
         .fix_soname()
         .replace_needed('libaudioutils.so', 'libaudioutils_hummer.so')
