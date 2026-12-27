@@ -198,6 +198,62 @@ class PayloadTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "Stale vbmeta digest"):
             ota.check_avb(images, self.root, self.root, "userdebug")
 
+    def test_ipacm_startup(self):
+        inputs = [self.root / "bin/ipacm", self.root / "etc/IPACM_Filter_cfg.xml"]
+        for path in inputs:
+            path.parent.mkdir(parents=True)
+            path.write_bytes(b"data")
+        folder = self.root / "etc/init"
+        folder.mkdir()
+        dest = "/data/vendor/ipa/IPACM_Filter_cfg.xml"
+        live = ("service vendor.ipacm /system/vendor/bin/ipacm\non post-fs-data\n"
+                f"    copy /vendor/etc/IPACM_Filter_cfg.xml {dest}\n    chown radio radio {dest}\n")
+        setup = ("on post-fs-data\n    mkdir /data/vendor/ipa 0770 radio radio\n"
+                 "    chmod 0770 /data/vendor/ipa\n")
+        main, diag = folder / "ipacm.rc", folder / "ipacm-diag.rc"
+        main.write_text(live)
+        diag.write_text(setup)
+        ota.check_ipa(self.root)
+        for script, content in ((main, live.replace("chown radio", "chown system")),
+                                (diag, setup.replace("mkdir", "removed")),
+                                (diag, setup + "service vendor.ipacm-diag /system/vendor/bin/ipacm-diag\n")):
+            script.write_text(content)
+            with self.assertRaisesRegex(ValueError, "IPACM"):
+                ota.check_ipa(self.root)
+            script.write_text(live if script == main else setup)
+        inputs[0].unlink()
+        with self.assertRaisesRegex(ValueError, "Missing IPACM inputs"):
+            ota.check_ipa(self.root)
+
+    def test_peach_wifi(self):
+        rc = self.root / "vendor/etc/init/hw/init.qcom.rc"
+        rc.parent.mkdir(parents=True)
+        cmd = "service cnss-daemon /system/vendor/bin/cnss-daemon -n -l\n"
+        dirs = ["/mnt/vendor/persist/wlan", "/data/vendor/wifi", "/data/vendor/wifi/sockets",
+                "/data/vendor/wifi/wpa", "/data/vendor/wifi/wpa/sockets"]
+        setup = "".join(f"    mkdir {name} 0770 wifi wifi\n" for name in dirs)
+        rc.write_text(setup + cmd)
+        for name in ("vendor/bin/cnss-daemon", "odm/etc/wifi/peach/bdwlan.elf",
+                     "odm/etc/wifi/peach/bdwlan1.elf", "odm/etc/wifi/peach/regdb.bin",
+                     "odm/etc/wifi/wifisar.cfg", "odm/etc/wifi/sar-vendor-cmd.xml"):
+            path = self.root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(b"data")
+        ota.check_wifi(self.root)
+        for bad, reason in ((setup, "CNSS"), (cmd, "directory"),
+                            ("import /odm/etc/init/hw/init.oplus.wifi.rc\n", "import")):
+            rc.write_text(bad)
+            with self.assertRaisesRegex(ValueError, reason):
+                ota.check_wifi(self.root)
+        rc.write_text(setup + cmd)
+        (self.root / "odm/etc/wifi/peach/bdwlan1.elf").write_bytes(b"")
+        with self.assertRaisesRegex(ValueError, "bdwlan1"):
+            ota.check_wifi(self.root)
+        (self.root / "odm/bin").mkdir()
+        (self.root / "odm/bin/init.oplus.wifi.sh").touch()
+        with self.assertRaisesRegex(ValueError, "Stale Wi-Fi input"):
+            ota.check_wifi(self.root)
+
     def test_firmware_mounts(self):
         root = self.root
         (root / "etc").mkdir()

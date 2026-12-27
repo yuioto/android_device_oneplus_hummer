@@ -41,6 +41,42 @@ def transform(name, text, **kwargs):
 
 
 class BootFixups(unittest.TestCase):
+    def test_optional_ipa_logger(self):
+        key = "vendor/etc/init/ipacm-diag.rc"
+        fixup = FIXUPS["module"].blob_fixups[key]
+        setup = ("on post-fs-data\n    mkdir /data/vendor/ipa 0770 radio radio\n"
+                 "    chmod 0770 /data/vendor/ipa\n\n")
+        service = ("service vendor.ipacm-diag /system/vendor/bin/ipacm-diag\n"
+                   "    class main\n    user radio\n"
+                   "    socket ipacm_log_file dgram 660 radio radio\n"
+                   "    group radio diag oem_2901")
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "ipacm-diag.rc"
+            for suffix in ("", "\n", "\r\n"):
+                path.write_text(setup + service + suffix)
+                for _ in range(2):
+                    fixup.run(None, None, str(path))
+                    self.assertEqual(path.read_text(), setup)
+            for changed in (service + "\n    disabled\n", service + "\non boot\n",
+                            service.replace("class main", "class core")):
+                path.write_text(setup + changed)
+                fixup.run(None, None, str(path))
+                self.assertEqual(path.read_text(), setup + changed)
+
+    def test_wifi_import(self):
+        key = "vendor/etc/init/hw/init.qcom.rc"
+        fixup = FIXUPS["module"].blob_fixups[key]
+        folder = "/odm/etc/init/hw/"
+        drop = "import " + folder + "init.oplus.wifi.rc"
+        keep = "import " + folder + "init.oplus.bt.rc\n" + drop + ".backup\n# " + drop + "\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "init.qcom.rc"
+            for line in (drop, drop + "\n", "\t" + drop + "  \r\n"):
+                path.write_text(keep + line)
+                for _ in range(2):
+                    fixup.run(None, None, str(path))
+                    self.assertEqual(path.read_text(), keep)
+
     def test_firmware_before_pas(self):
         line = "    exec_start gki.modprobe\n"
         self.assertEqual(transform("enable_firmware_requests", line + START + LOADER),

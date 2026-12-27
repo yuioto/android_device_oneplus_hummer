@@ -149,8 +149,39 @@ def use_android_cgroups(ctx, file, file_path, *args, **kwargs):
         path.write_text(fixed)
 
 
+def match_sun_vp9_points(ctx, file, file_path, *args, **kwargs):
+    # Preserve up to 120 fps for smaller frames within the 2,211,840 blocks/s limit.
+    def update(match):
+        codec = match.group()
+        if '<!--' in codec or not all(limit in codec for limit in (
+            '<Limit name="block-size" value="16x16" />',
+            '<Limit name="blocks-per-second" min="36" max="2211840" />',
+            '<Limit name="frame-rate" range="1-120" />',
+        )):
+            return codec
+        return re.sub(
+            r'(<Limit name="performance-point-(?:3840|4096)x2160") value="120"',
+            r'\1 range="60-120"', codec,
+        )
+
+    path = Path(file_path)
+    text = path.read_text()
+    fixed = re.sub(
+        r'(?s)<!--.*?-->|<MediaCodec name="c2\.qti\.vp9\.decoder(?:\.low_latency)?" '
+        r'type="video/x-vnd\.on2\.vp9"\s*>.*?</MediaCodec>', update, text,
+    )
+    if text != fixed:
+        path.write_text(fixed)
+
+
 blob_fixups: blob_fixups_user_type = {
-    'vendor/etc/init/hw/init.qcom.rc': blob_fixup().call(use_android_cgroups),
+    (
+        'vendor/etc/media_codecs.xml',
+        'vendor/etc/media_codecs_sun.xml',
+    ): blob_fixup().call(match_sun_vp9_points),
+    'vendor/etc/init/hw/init.qcom.rc': blob_fixup()
+        .call(use_android_cgroups)
+        .regex_replace(r'(?m)^[ \t]*import[ \t]+/odm/etc/init/hw/init\.oplus\.wifi\.rc[ \t]*(?:\r?\n|\Z)', ''),
     'vendor/etc/init/hw/init.qti.kernel.rc': blob_fixup()
         .call(enable_firmware_requests)
         .call(use_android_cgroups),
@@ -193,6 +224,15 @@ blob_fixups: blob_fixups_user_type = {
         ),
     'vendor/etc/init/hw/init.qti.kernel.target.rc': blob_fixup().call(order_firmware_actions),
     'vendor/etc/init/hw/init.target.rc': blob_fixup().call(order_firmware_actions, charger=True),
+    # Keep /data/vendor/ipa for IPACM filters without starting an absent diagnostic binary.
+    'vendor/etc/init/ipacm-diag.rc': blob_fixup()
+        .regex_replace(
+            r'(?m)^service vendor\.ipacm-diag /system/vendor/bin/ipacm-diag\r?\n'
+            r'    class main\r?\n    user radio\r?\n'
+            r'    socket ipacm_log_file dgram 660 radio radio\r?\n'
+            r'    group radio diag oem_2901(?:\r?\n)?\Z',
+            '',
+        ),
     'odm/lib64/libsensorbridge.so': blob_fixup()
         .replace_needed(
             'android.hardware.sensors-V2-ndk.so',

@@ -52,6 +52,27 @@ linker can resolve SoundDose to the platform MelProcessor with a different
 object layout. Check the five providers with the Hummer audio VM test
 after extraction. Keep the extracted contents outside source control.
 
+### Device-specific checks after extraction
+
+- Keep both Peach board files and the regulatory database under
+  `/odm/etc/wifi/peach`. CNSS2 selects the board file from the RF
+  variant in the Hummer device tree. Check that the early modules
+  supply `oplus_project` before the Wi-Fi driver is loaded.
+- Keep the CNSS daemon and its data directories. The old ODM migration
+  hook expects a different INI layout and can rewrite persistent files.
+  The OEM SAR script depends on a framework extension and command tool
+  absent here. Retain the vendor SAR configuration and verify the actual
+  transmit power scenarios on hardware before radio acceptance.
+- Keep the IPACM post-fs-data actions. They create the destination for
+  the filter XML even when the optional diagnostics service is absent.
+- Check both sensor configuration files against the assembled vendor
+  namespace. The QSH and dynamic sensor sub-HALs need an exported
+  MultiHAL entry point. Test ambient light events separately on hardware.
+- The stock VP9 limits allow 2,211,840 blocks of 16 by 16 pixels per
+  second. Both 4K performance points advertise 60 fps with a 120 fps
+  peak at smaller frame sizes. Recheck the block budget and the stock
+  XML before changing these points for another firmware version.
+
 ## Kernel and thermal choices
 
 The Android build must pick up [kernel_73.mk](../build/tasks/kernel_73.mk).
@@ -84,6 +105,7 @@ export TEST_KERNEL_DIST="$ANDROID_PRODUCT_OUT/obj/KERNEL_73_BUILD/dist"
 export TEST_THERMAL_PROFILE=qcom
 export KERNEL_OPENSSL="$PWD/prebuilts/build-tools/linux-x86/bin/openssl"
 python3 -B -m unittest discover -s "$tests" -p 'test_*.py'
+python3 -B "$tests/check_vendor.py" "$ANDROID_PRODUCT_OUT"
 bash "$tests/check_modprobe.sh" "$ANDROID_PRODUCT_OUT"
 bash "$tests/check_boot_init.sh"
 bash "$tests/check_kernel_vintf.sh"

@@ -75,6 +75,34 @@ class VendorTests(unittest.TestCase):
         self.assertTrue(vendor.exports(self.root, "libfoo.so", "registerService"))
 
     @patch.object(vendor, "exports", return_value=True)
+    def test_sensor_subhals(self, exports):
+        configs = [self.root / part / "etc/sensors/hals.conf" for part in ("vendor", "odm")]
+        for path in configs:
+            path.parent.mkdir(parents=True)
+        vendor_conf, odm_conf = configs
+        qsh = "vendor/lib64/sensors.qsh.so"
+        dynamic = "vendor/lib64/hw/sensors.dynamic_sensor_hal.so"
+        extra = "odm/lib64/hw/sensors.other.so"
+        files = {qsh, dynamic, extra}
+        with self.assertRaisesRegex(ValueError, "missing or duplicate"):
+            vendor.check_sensors(self.root, files)
+        vendor_conf.write_text("sensors.qsh.so\nsensors.dynamic_sensor_hal.so\n")
+        with self.assertRaisesRegex(ValueError, "missing sensor sub-HAL sensors.dynamic"):
+            vendor.check_sensors(self.root, {qsh})
+        entries = {qsh: "sensorsHalGetSubHal_2_1", dynamic: "sensorsHalGetSubHal_2_1",
+                   extra: "sensorsHalGetSubHal"}
+        exports.side_effect = lambda root, name, method: entries.get(name) == method
+        self.assertEqual(vendor.check_sensors(self.root, files), 2)
+        odm_conf.write_text("sensors.other.so\n")
+        self.assertEqual(vendor.check_sensors(self.root, files), 3)
+        # An earlier implementation with no entry point shadows the working file.
+        with self.assertRaisesRegex(ValueError, "entry point in odm/lib64/sensors.qsh"):
+            vendor.check_sensors(self.root, files | {"odm/lib64/sensors.qsh.so"})
+        odm_conf.write_text("sensors.qsh.so\n")
+        with self.assertRaisesRegex(ValueError, "duplicate"):
+            vendor.check_sensors(self.root, files)
+
+    @patch.object(vendor, "exports", return_value=True)
     def test_audio_modules(self, exports):
         xml = self.root / "vendor/etc/audio/vendor_audio_interfaces.xml"
         xml.parent.mkdir(parents=True)

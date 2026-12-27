@@ -380,12 +380,51 @@ def check_firmware(vendor):
     print("Verified normal and charger firmware mount points and WLAN configuration")
 
 
+def check_ipa(vendor):
+    init = vendor / "etc/init"
+    actions = ((init / "ipacm-diag.rc").read_text() + "\n" + (init / "ipacm.rc").read_text())
+    lines = [line.partition("#")[0].split() for line in actions.splitlines()]
+    dest = "/data/vendor/ipa/IPACM_Filter_cfg.xml"
+    require(not any(line[:2] == ["service", "vendor.ipacm-diag"] for line in lines),
+            "Unshipped IPACM logger scheduled")
+    require((vendor / "etc/IPACM_Filter_cfg.xml").is_file() and (vendor / "bin/ipacm").is_file(),
+            "Missing IPACM inputs")
+    for expected in (["service", "vendor.ipacm", "/system/vendor/bin/ipacm"],
+                     ["mkdir", "/data/vendor/ipa", "0770", "radio", "radio"],
+                     ["chmod", "0770", "/data/vendor/ipa"],
+                     ["copy", "/vendor/etc/IPACM_Filter_cfg.xml", dest],
+                     ["chown", "radio", "radio", dest]):
+        require(lines.count(expected) == 1, f"Check IPACM action {expected}")
+
+
+def check_wifi(root):
+    for name in ("odm/etc/init/hw/init.oplus.wifi.rc", "odm/bin/init.oplus.wifi.sh",
+                 "odm/etc/init/init.vendor.oplus.connectivity.rc", "odm/bin/wlan_ko_insmod.sh",
+                 "vendor/etc/init/init.vendor.wlan.rc", "odm/bin/wifisar"):
+        require(not (root / name).exists(), f"Stale Wi-Fi input {name}")
+    for name in ("vendor/bin/cnss-daemon", "odm/etc/wifi/peach/bdwlan.elf",
+                 "odm/etc/wifi/peach/bdwlan1.elf", "odm/etc/wifi/peach/regdb.bin",
+                 "odm/etc/wifi/wifisar.cfg", "odm/etc/wifi/sar-vendor-cmd.xml"):
+        path = root / name
+        require(path.is_file() and path.stat().st_size, f"Missing Wi-Fi input {name}")
+    rc = (root / "vendor/etc/init/hw/init.qcom.rc").read_text()
+    lines = [line.partition("#")[0].split() for line in rc.splitlines()]
+    require(["import", "/odm/etc/init/hw/init.oplus.wifi.rc"] not in lines, "Stale Wi-Fi import")
+    for name in ("/mnt/vendor/persist/wlan", "/data/vendor/wifi", "/data/vendor/wifi/sockets",
+                 "/data/vendor/wifi/wpa", "/data/vendor/wifi/wpa/sockets"):
+        require(any(line[:2] == ["mkdir", name] for line in lines), f"Missing Wi-Fi directory {name}")
+    require(["service", "cnss-daemon", "/system/vendor/bin/cnss-daemon", "-n", "-l"] in lines,
+            "Missing CNSS daemon")
+
+
 def check_filesystems(images, host, tmp):
     for name in ("system", "vendor", "odm"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
     check_vendor.check(tmp, tmp / "system/system")
     check_firmware(tmp / "vendor")
+    check_wifi(tmp)
+    check_ipa(tmp / "vendor")
     check_task_profiles(tmp / "system/system", tmp / "vendor")
     check_memory_boot(tmp / "system/system", tmp / "vendor", host)
     check_sun_boot(tmp / "vendor")
