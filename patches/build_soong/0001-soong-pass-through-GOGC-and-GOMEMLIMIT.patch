@@ -1,13 +1,79 @@
+diff --git a/ui/build/environment_test.go b/ui/build/environment_test.go
+index 37f500f30..1db340bed 100644
+--- a/ui/build/environment_test.go
++++ b/ui/build/environment_test.go
+@@ -87,3 +87,32 @@ func TestEnvAppendFromKati(t *testing.T) {
+ 		t.Errorf("     got: %v", got)
+ 	}
+ }
++
++func TestGoRuntimeSettings(t *testing.T) {
++	for key, values := range map[string][]string{
++		"GOGC":       {"off", "0", "-1", "32", "2147483647", "-2147483648"},
++		"GOMEMLIMIT": {"off", "0", "8192", "1B", "4KiB", "16MiB", "20GiB", "8388607TiB", "9223372036854775807"},
++	} {
++		for _, value := range values {
++			if !validGoRuntimeSetting(key, value) {
++				t.Errorf("rejected %s=%q", key, value)
++			}
++		}
++		for _, value := range []string{"", "+1", " 32", "3 2", "OFF", "1.5", "1\n", "$size", "20GiB extra", "9#"} {
++			if validGoRuntimeSetting(key, value) {
++				t.Errorf("accepted %s=%q", key, value)
++			}
++		}
++	}
++	for key, values := range map[string][]string{
++		"GOGC":       {"32GiB", "2147483648", "-2147483649"},
++		"GOMEMLIMIT": {"GiB", "1GB", "-1", "1iB", "1PiB", "8388608TiB", "9223372036854775808"},
++		"OTHER":      {"off", "1"},
++	} {
++		for _, value := range values {
++			if validGoRuntimeSetting(key, value) {
++				t.Errorf("accepted %s=%q", key, value)
++			}
++		}
++	}
++}
 diff --git a/ui/build/soong.go b/ui/build/soong.go
-index ab54cb3e5..1cfdf312c 100644
+index ab54cb3e5..a20061d4e 100644
 --- a/ui/build/soong.go
 +++ b/ui/build/soong.go
-@@ -215,6 +215,11 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
+@@ -187,6 +187,28 @@ type PrimaryBuilderFactory struct {
+ 	debugPort    string
+ }
+ 
++// Only pass decimal Go GC settings through the bootstrap Ninja command.
++func validGoRuntimeSetting(key, value string) bool {
++	if key != "GOGC" && key != "GOMEMLIMIT" || value == "" || value[0] == '+' {
++		return false
++	}
++	if value == "off" {
++		return true
++	}
++	if key == "GOGC" {
++		_, err := strconv.ParseInt(value, 10, 32)
++		return err == nil
++	}
++	for i, suffix := range []string{"KiB", "MiB", "GiB", "TiB"} {
++		if digits, ok := strings.CutSuffix(value, suffix); ok {
++			_, err := strconv.ParseUint(digits, 10, 63-10*(i+1))
++			return err == nil
++		}
++	}
++	_, err := strconv.ParseUint(strings.TrimSuffix(value, "B"), 10, 63)
++	return err == nil
++}
++
+ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstrap.PrimaryBuilderInvocation {
+ 	commonArgs := make([]string, 0, 0)
+ 
+@@ -215,6 +237,11 @@ func (pb PrimaryBuilderFactory) primaryBuilderInvocation(config Config) bootstra
  
  	commonArgs = append(commonArgs, "-l", filepath.Join(pb.config.FileListDir(), "Android.bp.list"))
  	invocationEnv := make(map[string]string)
 +	for _, key := range []string{"GOGC", "GOMEMLIMIT"} {
-+		if val := os.Getenv(key); val != "" {
++		if val := os.Getenv(key); validGoRuntimeSetting(key, val) {
 +			invocationEnv[key] = val
 +		}
 +	}

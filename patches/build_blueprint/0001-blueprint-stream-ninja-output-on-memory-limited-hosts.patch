@@ -1,3 +1,85 @@
+diff --git a/bootstrap/bootstrap.go b/bootstrap/bootstrap.go
+index fda878a..1f65000 100644
+--- a/bootstrap/bootstrap.go
++++ b/bootstrap/bootstrap.go
+@@ -17,8 +17,10 @@ package bootstrap
+ import (
+ 	"encoding/json"
+ 	"fmt"
++	"maps"
+ 	"path/filepath"
+ 	"runtime"
++	"slices"
+ 	"strings"
+ 
+ 	"github.com/google/blueprint"
+@@ -804,6 +806,21 @@ func newSingletonFactory() func() blueprint.Singleton {
+ 	}
+ }
+ 
++// Stable command lines keep Ninja from rerunning an unchanged primary builder.
++func primaryBuilderEnv(env map[string]string) (string, error) {
++	var assignments strings.Builder
++	for _, key := range slices.Sorted(maps.Keys(env)) {
++		value := env[key]
++		if key == "" || strings.HasPrefix(key, "-") || strings.ContainsAny(key, "=\x00\r\n") ||
++			strings.ContainsAny(value, "\x00\r\n") {
++			return "", fmt.Errorf("invalid primary builder environment entry %q", key)
++		}
++		assignments.WriteString(proptools.NinjaAndShellEscapeIncludingSpaces(key + "=" + value))
++		assignments.WriteByte(' ')
++	}
++	return assignments.String(), nil
++}
++
+ func (s *singleton) GenerateBuildActions(ctx blueprint.SingletonContext) {
+ 	// Create the go_toolchain phony rule in a singleton to ensure deterministic
+ 	// Ninja file generation regardless of parallel module evaluation order.
+@@ -867,11 +884,10 @@ func (s *singleton) GenerateBuildActions(ctx blueprint.SingletonContext) {
+ 			pool = "console"
+ 		}
+ 
+-		envAssignments := ""
+-		for k, v := range i.Env {
+-			// NB: This is rife with quoting issues but we don't care because we trust
+-			// soong_ui to not abuse this facility too much
+-			envAssignments += k + "=" + v + " "
++		envAssignments, err := primaryBuilderEnv(i.Env)
++		if err != nil {
++			ctx.Errorf("%v", err)
++			return
+ 		}
+ 
+ 		// Build the main build.ninja
+diff --git a/bootstrap/bootstrap_test.go b/bootstrap/bootstrap_test.go
+index 6ec2194..310c7d0 100644
+--- a/bootstrap/bootstrap_test.go
++++ b/bootstrap/bootstrap_test.go
+@@ -270,3 +270,24 @@ func buildParamsForOutput(ctx *blueprint.Context, module blueprint.ModuleProxy,
+ 	}
+ 	return blueprint.BuildParams{}
+ }
++
++func TestPrimaryBuilderEnv(t *testing.T) {
++	env := map[string]string{"GOMEMLIMIT": "20GiB", "GOGC": "32", "GODEBUG": "asyncpreemptoff=1"}
++	const want = "GODEBUG=asyncpreemptoff=1 GOGC=32 GOMEMLIMIT=20GiB "
++	for i := 0; i < 512; i++ {
++		if got, err := primaryBuilderEnv(env); err != nil || got != want {
++			t.Fatalf("builder env %q, %v", got, err)
++		}
++	}
++	if got, err := primaryBuilderEnv(nil); err != nil || got != "" {
++		t.Fatalf("empty env %q, %v", got, err)
++	}
++	if got, err := primaryBuilderEnv(map[string]string{"LABEL": "a $b"}); err != nil || got != "'LABEL=a $$b' " {
++		t.Fatalf("escaped env %q, %v", got, err)
++	}
++	for _, bad := range []map[string]string{{"": "a"}, {"a=b": "c"}, {"-x": "b"}, {"a": "b\nc"}, {"a": "b\x00"}} {
++		if _, err := primaryBuilderEnv(bad); err == nil {
++			t.Errorf("accepted invalid builder env %q", bad)
++		}
++	}
++}
 diff --git a/bootstrap/command.go b/bootstrap/command.go
 index e5f6862..7d63ec8 100644
 --- a/bootstrap/command.go

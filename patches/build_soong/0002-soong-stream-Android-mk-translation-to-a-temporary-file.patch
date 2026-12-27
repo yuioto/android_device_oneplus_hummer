@@ -1,5 +1,5 @@
 diff --git a/android/androidmk.go b/android/androidmk.go
-index 198fe7c97..37c83d3d9 100644
+index 198fe7c97..17700abf0 100644
 --- a/android/androidmk.go
 +++ b/android/androidmk.go
 @@ -22,6 +22,7 @@
@@ -18,7 +18,7 @@ index 198fe7c97..37c83d3d9 100644
  	"github.com/google/blueprint/proptools"
  )
  
-@@ -597,38 +597,91 @@ func (c *androidMkSingleton) GenerateBuildActions(ctx SingletonContext) {
+@@ -597,38 +597,101 @@ func (c *androidMkSingleton) GenerateBuildActions(ctx SingletonContext) {
  	})
  }
  
@@ -30,12 +30,23 @@ index 198fe7c97..37c83d3d9 100644
 +	if err := os.MkdirAll(dir, 0755); err != nil {
 +		return err
 +	}
-+	temp, err := os.CreateTemp(dir, "."+filepath.Base(path)+"-*")
++	// Keep partial output private and let the process umask restrict the final mode.
++	work, err := os.MkdirTemp(dir, "."+filepath.Base(path)+"-*")
 +	if err != nil {
 +		return err
 +	}
-+	defer os.Remove(temp.Name())
-+	defer temp.Close()
++	defer os.Remove(work)
++	name := filepath.Join(work, "output")
++	temp, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_RDWR, 0644)
++	if err != nil {
++		return err
++	}
++	defer os.Remove(name)
++	defer func() {
++		if temp != nil {
++			temp.Close()
++		}
++	}()
 +	w := bufio.NewWriterSize(temp, 256*1024)
 +	if err := emit(w); err != nil {
 +		return err
@@ -69,13 +80,12 @@ index 198fe7c97..37c83d3d9 100644
 +	} else if !os.IsNotExist(err) {
 +		return err
 +	}
-+	if err := temp.Chmod(0644); err != nil {
++	err = temp.Close()
++	temp = nil
++	if err != nil {
 +		return err
 +	}
-+	if err := temp.Close(); err != nil {
-+		return err
-+	}
-+	return os.Rename(temp.Name(), path)
++	return os.Rename(name, path)
 +}
  
 +func translateAndroidMk(ctx SingletonContext, absMkFile string, moduleInfoJSONPath WritablePath, mods []ModuleOrProxy) error {
@@ -135,7 +145,7 @@ index 198fe7c97..37c83d3d9 100644
  		return err
  	}
 diff --git a/android/androidmk_test.go b/android/androidmk_test.go
-index c276a3772..33f54dfa1 100644
+index c276a3772..07ad5cad4 100644
 --- a/android/androidmk_test.go
 +++ b/android/androidmk_test.go
 @@ -16,6 +16,8 @@ package android
@@ -147,7 +157,7 @@ index c276a3772..33f54dfa1 100644
  	"reflect"
  	"runtime"
  	"strings"
-@@ -276,3 +278,40 @@ func TestGetDistForGoals(t *testing.T) {
+@@ -276,3 +278,76 @@ func TestGetDistForGoals(t *testing.T) {
  		}
  	}
  }
@@ -155,6 +165,14 @@ index c276a3772..33f54dfa1 100644
 +func TestStreamAndroidMkIfChanged(t *testing.T) {
 +	dir := t.TempDir()
 +	name := filepath.Join(dir, "Android-product.mk")
++	control := filepath.Join(t.TempDir(), "mode")
++	if err := os.WriteFile(control, nil, 0644); err != nil {
++		t.Fatal(err)
++	}
++	mode, err := os.Stat(control)
++	if err != nil {
++		t.Fatal(err)
++	}
 +	for _, data := range []string{"", "a", strings.Repeat("b", 65536), strings.Repeat("c", 65536),
 +		strings.Repeat("c", 65537), strings.Repeat("c", 65536), strings.Repeat("m", 1048577)} {
 +		emit := func(w io.Writer) error {
@@ -171,6 +189,9 @@ index c276a3772..33f54dfa1 100644
 +		if err := writeAndroidMkIfChanged(name, emit); err != nil {
 +			t.Fatal(err)
 +		}
++		if before.Mode().Perm() != mode.Mode().Perm() {
++			t.Fatalf("output permissions %o, expected %o", before.Mode().Perm(), mode.Mode().Perm())
++		}
 +		if after, err := os.Stat(name); err != nil || !os.SameFile(before, after) || before.ModTime() != after.ModTime() {
 +			t.Fatalf("identical output replaced for size %d: %v", len(data), err)
 +		}
@@ -186,5 +207,30 @@ index c276a3772..33f54dfa1 100644
 +		if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
 +			t.Fatalf("left temporary files: %v %v", files, err)
 +		}
++	}
++}
++
++func TestStreamAndroidMkWriteError(t *testing.T) {
++	dir := t.TempDir()
++	name := filepath.Join(dir, "Android-product.mk")
++	if err := writeAndroidMkIfChanged(name, func(w io.Writer) error {
++		if _, err := io.WriteString(w, strings.Repeat("m", 512*1024)); err != nil {
++			return err
++		}
++		return io.ErrUnexpectedEOF
++	}); err != io.ErrUnexpectedEOF {
++		t.Fatal(err)
++	}
++	if files, err := os.ReadDir(dir); err != nil || len(files) != 0 {
++		t.Fatalf("partial output after failure: %v %v", files, err)
++	}
++	if err := os.Mkdir(name, 0755); err != nil {
++		t.Fatal(err)
++	}
++	if err := writeAndroidMkIfChanged(name, func(w io.Writer) error { return nil }); err == nil {
++		t.Fatal("expected an error replacing a directory")
++	}
++	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 || !files[0].IsDir() {
++		t.Fatalf("unexpected output after read error: %v %v", files, err)
 +	}
 +}

@@ -73,6 +73,8 @@ git -C build/soong apply "$patchdir"/build_soong/*.patch
 export GOMEMLIMIT=20GiB GOGC=32 GOMAXPROCS=5
 ```
 
+The patches keep bootstrap environment assignments in a stable order. Use decimal `GOGC` or `off` and express `GOMEMLIMIT` as `off`, bytes, or an integer with a `B`, `KiB`, `MiB`, `GiB` or `TiB` suffix. The host Go runtime may reject malformed settings before Soong starts. Generated makefiles honor the process umask. A failed translation leaves the last complete makefile in place and returns an error.
+
 4. Extract the matched vendor, ODM and firmware files as described above, then run a source build. The example puts temporary files on disk and limits both Ninja and the nested kernel build. Adjust job counts for your host.
 
 ```bash
