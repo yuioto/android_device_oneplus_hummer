@@ -29,6 +29,23 @@ according to its own build rules. Board-specific product hooks belong in
 Keep distribution-only SELinux mappings with that hook. The common device
 tree does not define a lunch target.
 
+### IMS capabilities
+
+Products that already supply and select a working Android ImsService can
+restore the previous IMS, VoLTE, video calling and Wi-Fi calling declarations
+by adding the following line to their product makefile after device.mk.
+
+```make
+$(call inherit-product, device/oneplus/hummer/ims.mk)
+```
+
+The fragment only supplies the feature XML and three framework resources.
+Use it when all three device capabilities apply. Products with their own
+capability declarations can keep those instead. Provide the service package
+selection, media support and matching radio interfaces separately. Check
+both current and compat ImsService declarations when integrating a vendor
+stack. Leave the fragment out of products without a provider.
+
 ### Inputs to check in the Android source tree
 
 | Path | Purpose |

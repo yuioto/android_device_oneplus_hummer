@@ -86,10 +86,7 @@
         <item>1600.0</item>
     </array>
 
-    <!-- Telephony / IMS / VoWiFi / VoLTE -->
-    <bool name="config_device_volte_available">true</bool>
-    <bool name="config_device_vt_available">true</bool>
-    <bool name="config_device_wfc_ims_available">true</bool>
+    <!-- Telephony -->
     <bool name="config_switch_phone_on_voice_reg_state_change">false</bool>
 
     <!-- Wi-Fi / Bluetooth / NFC -->
