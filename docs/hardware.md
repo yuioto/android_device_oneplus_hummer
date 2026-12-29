@@ -197,6 +197,41 @@ on arm64 ART. The vendor VINTF manifests do not declare the standard AOSP
 `IRadioIms` endpoint expected by this trial. Keep the services out of the
 product until a compatible provider and radio path have been validated.
 
+## GSI framework compatibility
+
+Run from the Android source root with the Android host tools built. Use
+an unpacked Hummer target-files directory and a local raw Android 17 GSI
+that bundles product and system_ext under system. The ext4 path extracts
+only the selected metadata and APEX packages with debugfs. The EROFS path
+uses fsck.erofs to extract the image, so allow enough temporary space.
+The tool never mounts a disk or contacts a device. Each run requires a
+new output directory.
+
+```sh
+umask 022
+tool=device/oneplus/hummer/build/tests/check_gsi_vintf.py
+python3 -B "$tool" "$gsi" "$target_files" out/gsi-original
+```
+
+Check the exit status and both SKU logs. A GSI can start init and reach
+Binder while missing the 7.3 kernel rules or device HAL declarations.
+To evaluate the existing Hummer and QCOM framework matrix sources in a
+temporary copy, use a separate invocation.
+
+```sh
+umask 022
+python3 -B "$tool" "$gsi" "$target_files" out/gsi-hummer --with-hummer
+```
+
+The second invocation writes `compatibility_matrix.hummer.xml` only if the
+schema check and both default and sun checks pass. It tests the extra
+framework matrix under `/system_ext/etc/vintf/` and leaves the GSI intact.
+Both runs use the target's VENDOR, ODM, kernel release and kernel config,
+and the framework and vendor APEX files. A device product inheriting the
+Hummer BoardConfig already supplies these rules. Avoid including them
+twice. A compatible result covers VINTF only. It does not establish that
+hardware services work or that this system can boot on a phone.
+
 ## Offline validation
 
 Run from the Android root after building the chosen product. Set `ota`
