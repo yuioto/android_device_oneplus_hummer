@@ -304,6 +304,7 @@ vendor_dlkm/lib/modules/msm_drm.ko
 vendor_dlkm/lib/modules/msm_hw_fence.ko
 vendor_dlkm/lib/modules/msm_kgsl.ko
 vendor_dlkm/lib/modules/msm_memshare.ko
+vendor_dlkm/lib/modules/msm_performance.ko
 vendor_dlkm/lib/modules/msm_sharedmem.ko
 vendor_dlkm/lib/modules/msm_video.ko
 vendor_dlkm/lib/modules/nxp-nci.ko
