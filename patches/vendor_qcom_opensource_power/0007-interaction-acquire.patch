@@ -1,0 +1,62 @@
+From d355555ad1957e074be77985cb107a23dafc88ea Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Wed, 30 Dec 2026 05:19:30 +0800
+Subject: [PATCH] power: keep interaction state intact when a request fails
+
+Record the interaction window only after acquiring a valid perf handle.
+Otherwise a failed initial boost can throttle its own retry, and a
+failed extension can discard a still active request. Apply the same
+rule when the idle worker is available so it waits only for requests
+that actually succeeded.
+
+Keep an existing ID if the backend reuses it. Preserve the duration
+limits, suppression rules for successful hints and cancellation path.
+
+Tested injected zero, negative and renewed handles. Verified the
+request and release sequence across a V7 Binder connection in ARM64
+guests with two ACK builds.
+---
+ power-common.c | 20 ++++++++++++--------
+ 1 file changed, 12 insertions(+), 8 deletions(-)
+
+diff --git a/power-common.c b/power-common.c
+index 0c4dbd1..56e94e8 100644
+--- a/power-common.c
++++ b/power-common.c
+@@ -284,24 +284,28 @@ void process_interaction_hint(void* data) {
+         }
+     }
+
++    if (mState == INTERACTION_STATE_UNINITIALIZED || mState == INTERACTION_STATE_IDLE) {
++        int timeout = mState == INTERACTION_STATE_IDLE ? INT_MAX : duration;
++        int handle = process_boost(VENDOR_HINT_SCROLL_BOOST, timeout, SCROLL_VERTICAL);
++        if (!CHECK_HANDLE(handle)) {
++            pthread_mutex_unlock(&interaction_lock);
++            return;
++        }
++        if (prev_interaction_handle != handle)
++            release_boost(prev_interaction_handle);
++        prev_interaction_handle = handle;
++    }
++
+     s_previous_boost_timespec = cur_boost_timespec;
+     s_previous_duration = duration;
+
+     if (mState == INTERACTION_STATE_UNINITIALIZED) {
+-        int interaction_handle =
+-                process_boost(VENDOR_HINT_SCROLL_BOOST, duration, SCROLL_VERTICAL);
+-
+-        release_boost(prev_interaction_handle);
+-        prev_interaction_handle = interaction_handle;
+         pthread_mutex_unlock(&interaction_lock);
+         return;
+     }
+
+     if (mState == INTERACTION_STATE_WAITING)
+         abortWaitLocked();
+-    else if (mState == INTERACTION_STATE_IDLE)
+-        prev_interaction_handle =
+-                process_boost(VENDOR_HINT_SCROLL_BOOST, INT_MAX, SCROLL_VERTICAL);
+
+     mState = INTERACTION_STATE_INTERACTION;
+     pthread_cond_signal(&interaction_cond);

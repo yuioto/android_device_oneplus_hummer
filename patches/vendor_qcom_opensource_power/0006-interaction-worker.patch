@@ -1,0 +1,113 @@
+From 3cfa8d8c9a9860e5870c7aa13068cb6f04ceecdb Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Wed, 30 Dec 2026 05:19:30 +0800
+Subject: [PATCH] power: publish the idle worker only after successful creation
+
+An open idle node does not guarantee that the interaction worker
+exists. pthread_once consumes its one attempt even when pthread_create
+returns an error. That left the HAL issuing INT_MAX requests without
+a thread to time them out.
+
+Keep the uninitialized state on failure and close both descriptors.
+The interaction mutex already serializes creation and prevents a new
+worker from observing partially initialized state. Retry on a later
+init and keep the existing timed fallback until then. Use static zero
+initialization for the hint table so a second init preserves its users.
+
+Handle EOF and read errors before testing the idle prefix. Require
+four bytes for the comparison.
+
+Tested an injected EAGAIN, descriptor cleanup, repeated init and a
+successful retry with a real worker on Linux and Android arm64.
+---
+ power-common.c | 36 +++++++++++++++++-------------------
+ 1 file changed, 17 insertions(+), 19 deletions(-)
+
+diff --git a/power-common.c b/power-common.c
+index 950fdba..0c4dbd1 100644
+--- a/power-common.c
++++ b/power-common.c
+@@ -59,9 +59,8 @@ static int handleER = 0;
+ static const char* fb_idle_paths[] = {"/sys/class/drm/card0/device/idle_state",
+                                       "/sys/class/graphics/fb0/idle_state"};
+
+ static pthread_t tid;
+-static pthread_once_t once = PTHREAD_ONCE_INIT;
+ static pthread_cond_t interaction_cond = PTHREAD_COND_INITIALIZER;
+ static pthread_mutex_t interaction_lock = PTHREAD_MUTEX_INITIALIZER;
+
+ static enum INTERACTION_STATE mState = INTERACTION_STATE_UNINITIALIZED;
+@@ -155,14 +154,14 @@ void waitForIdle(int32_t wait_ms, int32_t timeout_ms) {
+         return;
+     }
+
+     ret = pread(mIdleFd, data, sizeof(data), 0);
+-    if (!ret) {
+-        ALOGE("%s: Unexpected EOF!", __func__);
++    if (ret <= 0) {
++        ALOGE("%s: idle state read returned %zd", __func__, ret);
+         return;
+     }
+
+-    if (!strncmp(data, "idle", 4)) {
++    if (ret >= 4 && !memcmp(data, "idle", 4)) {
+         ALOGV("%s: already idle", __func__);
+         return;
+     }
+
+@@ -198,20 +197,11 @@ void* interaction_routine(void *vargp) {
+     }
+     return NULL;
+ }
+
+-static void create_once(void) {
+-    pthread_create(&tid, NULL, interaction_routine, NULL);
+-}
+-
+ void power_init() {
+     ALOGI("Initing");
+
+-    for (int i = 0; i < NUM_HINTS; i++) {
+-        handles[i].handle = 0;
+-        handles[i].ref_count = 0;
+-    }
+-
+     pthread_mutex_lock(&interaction_lock);
+     if (mState != INTERACTION_STATE_UNINITIALIZED) {
+         pthread_mutex_unlock(&interaction_lock);
+         return;
+@@ -221,20 +211,28 @@ void power_init() {
+     if (fd < 0) {
+         pthread_mutex_unlock(&interaction_lock);
+         return;
+     }
+-    mIdleFd = fd;
+-
+-    mEventFd = eventfd(0, EFD_NONBLOCK);
+-    if (mEventFd < 0) {
++    int event_fd = eventfd(0, EFD_NONBLOCK);
++    if (event_fd < 0) {
+         ALOGE("Unable to create event fd (%d)", errno);
+-        close(mIdleFd);
++        close(fd);
+         pthread_mutex_unlock(&interaction_lock);
+         return;
+     }
+
++    int err = pthread_create(&tid, NULL, interaction_routine, NULL);
++    if (err) {
++        ALOGE("Unable to start interaction thread (%d)", err);
++        close(event_fd);
++        close(fd);
++        pthread_mutex_unlock(&interaction_lock);
++        return;
++    }
++
++    mIdleFd = fd;
++    mEventFd = event_fd;
+     mState = INTERACTION_STATE_IDLE;
+-    pthread_once(&once, create_once);
+     pthread_mutex_unlock(&interaction_lock);
+ }
+
+ void process_interaction_hint(void* data) {
