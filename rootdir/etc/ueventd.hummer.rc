@@ -10,10 +10,6 @@
 # Firmware search paths (critical for ADSP, CDSP, MPSS, WCN7850, Adreno 830, Camera, Iris)
 firmware_directories /mnt/vendor/persist/copy/ /odm/etc/wifi/ /mnt/vendor/persist/ /mnt/vendor/persist/display/ /vendor/firmware_mnt/image/ /vendor/firmware/ /odm/firmware/
 
-subsystem dma_heap
-    devname uevent_devpath
-    dirname /dev/dma_heap
-
 subsystem mem_buf_vm
     devname uevent_devpath
     dirname /dev/mem_buf_vm
@@ -208,4 +204,3 @@ subsystem mem_buf_vm
 # KGSL & Memory Offline
 /sys/class/kgsl/kgsl-3d0 perfcounter 0660 root shell
 /sys/devices/system/memory/memory* state 0660 system system
-/sys/kernel/qts/primary/trusted_touch* 0660 system system

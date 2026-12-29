@@ -6,8 +6,7 @@
 # Curated from stock ColorOS 17 PKR110_17.0.0.101 odm/build.prop.
 #
 
-# Hardware project identity (used by ODM HALs for per-project calibration lookup)
-ro.separate.soft=24811
+# Hardware identity
 ro.vendor.product.oem=PKR110
 ro.vendor.product.device.oem=OP60EB
 
@@ -35,7 +34,6 @@ ro.vendor.oplus.hdr.uniform=1
 # Camera & NFC coexistence
 ro.hardware.camera=oemlayer
 ro.camera.notify_nfc=1
-ro.oplus.camera.facing.front.need.disable.nfc=1
 
 # Sensors (under-screen ALS / high-PWM RGB calibration)
 ro.vendor.oplus.sensor.high_pwm_rgb=true
@@ -43,30 +41,5 @@ ro.vendor.oplus.sensor.brl_receive=true
 ro.vendor.oplus.sensor.lb_algo=true
 ro.vendor.oplus.sensor.use_black_mode=true
 
-# Audio & Haptics (OPLUS ODM audio/haptic HAL parameters)
-ro.oplus.audio.odm.para=Hummer_20241210_V11
-ro.oplus.audio.product.para=Hummer
-ro.oplus.audio.support.meta_audio=1
-ro.oplus.audio.support.meta_audio_voip=1
-ro.oplus.audio.support.meta_audio_speaker=1
-ro.oplus.audio.support.reverse_in_hal=1
-ro.oplus.audio.support.mss=1
-ro.oplus.audio.support.LHDC_RING=true
-ro.oplus.haptic.lra_value_set=true
-ro.oplus.haptic.lra_range_min=160
-ro.oplus.haptic.lra_range_gap1=164
-ro.oplus.haptic.lra_range_gap2=168
-ro.oplus.haptic.lra_range_gap3=172
-ro.oplus.haptic.lra_range_gap4=176
-ro.oplus.haptic.lra_range_max=180
-ro.oplus.haptic.lra_level_low=162
-ro.oplus.haptic.lra_level_middle=166
-ro.oplus.haptic.lra_level_middle1=170
-ro.oplus.haptic.lra_level_middle2=174
-ro.oplus.haptic.lra_level_high=178
-
-# Wi-Fi SoftAP & NFC SN220 eSE
+# Wi-Fi SoftAP
 vendor.oplus.sap.interface=wlan2
-ro.oplus.nfc.support.tee=true
-ro.oplus.nfc.frequency.support=true
-ro.oplus.nfc.current.support=true

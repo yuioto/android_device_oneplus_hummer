@@ -198,6 +198,37 @@ class PayloadTest(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, "Stale vbmeta digest"):
             ota.check_avb(images, self.root, self.root, "userdebug")
 
+    def test_project_id(self):
+        inputs = {
+            "system/system/build.prop": "",
+            "system_ext/etc/build.prop": "",
+            "vendor/build.prop": (ota.DEVICE / "vendor.prop").read_text(),
+            "odm/etc/build.prop": (ota.DEVICE / "odm.prop").read_text(),
+            "product/etc/build.prop": (ota.DEVICE / "product.prop").read_text(),
+            "system_ext/etc/selinux/system_ext_property_contexts":
+                (ota.DEVICE / "sepolicy/private/property_contexts").read_text(),
+            "odm/etc/nfc/nfc_conf_ref": "# 24811:24811\n24811:24811\n",
+            "odm/etc/nfc/libnfc-nci.conf_24811": "test\n",
+        }
+        for name, content in inputs.items():
+            file = self.root / name
+            file.parent.mkdir(parents=True, exist_ok=True)
+            file.write_text(content)
+        ota.check_project_id(self.root)
+        for name, broken, reason in (
+            ("odm/etc/build.prop", "ro.separate.soft=24811\n", "owner"),
+            ("product/etc/build.prop", "ro.separate.soft=24812\n", "project ID"),
+            ("system_ext/etc/selinux/system_ext_property_contexts",
+             "ro.separate.soft u:object_r:build_prop:s0 prefix string\n", "context"),
+            ("odm/etc/nfc/nfc_conf_ref", "24811:248110\n", "mapping"),
+            ("odm/etc/nfc/libnfc-nci.conf_24811", "", "configuration"),
+        ):
+            with self.subTest(file=name):
+                (self.root / name).write_text(broken)
+                with self.assertRaisesRegex(ValueError, reason):
+                    ota.check_project_id(self.root)
+                (self.root / name).write_text(inputs[name])
+
     def test_bluetooth_profiles(self):
         ota.check_bluetooth_profiles(ota.DEVICE / "product.prop")
         props = self.root / "build.prop"

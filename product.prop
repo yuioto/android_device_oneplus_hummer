@@ -6,6 +6,7 @@
 #
 
 ro.product.marketname=OnePlus Ace 5 Pro
+ro.separate.soft=24811
 ro.config.vc_call_vol_steps=9
 ro.audio.spatializer_enabled=true
 bluetooth.device.class_of_device=90,2,12
