@@ -85,6 +85,10 @@ review the [Power HAL patches](../patches/vendor_qcom_opensource_power/)
 against `vendor/qcom/opensource/power`. Patch 4 builds on the pause
 handling in patch 3. Patch 5 matches Android 17's frozen V7 power
 interface. Recheck the linked provider version when changing branches.
+Patches 6 through 8 retain the timed interaction fallback if worker
+creation fails, keep the previous boost when its replacement fails
+and make repeated expensive-rendering requests idempotent. They leave
+the duration limits, performance profiles and thermal policy unchanged.
 For a clean checkout at the revision above, run from the Android root.
 
 ```sh
@@ -104,7 +108,10 @@ done
 If part of the series is present, start with the first missing change.
 The vendor image check compares the QTI provider's direct AIDL dependency
 with its IPower/default declaration. Verify the runtime interface version
-and distinct, stable session IDs over Binder as well.
+and distinct, stable session IDs over Binder as well. The host regression
+in `build/tests/test_power_state.py` exercises the actual QTI worker with
+a local idle-state file and a simulated perf backend. It requires the
+patched source tree, a host C compiler and the platform power headers.
 
 Check that the aggregate support masks match individual queries and
 that cancelled interactions and paused sessions release their requests.
