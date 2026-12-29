@@ -149,6 +149,63 @@ def use_android_cgroups(ctx, file, file_path, *args, **kwargs):
         path.write_text(fixed)
 
 
+def init_service(lines, name):
+    starts = [i for i, line in enumerate(lines) if line.split()[:2] == [b'service', name]]
+    if len(starts) != 1:
+        return None
+    start = starts[0]
+    end = start + 1
+    while end < len(lines) and not re.match(rb'\s*(?:on|import|service)\s', lines[end]):
+        end += 1
+    # Preserve comments introducing the next action, even after a blank line.
+    while end > start and not lines[end - 1].partition(b'#')[0].strip():
+        end -= 1
+    return slice(start, end)
+
+
+def dedupe_hummer_init(root):
+    def read(path):
+        if path.is_symlink() or not path.is_file():
+            return []
+        return path.read_bytes().splitlines(keepends=True)
+
+    init = root / 'vendor/etc/init'
+    board = init / 'hw/init.qcom.rc'
+    original = read(board)
+    lines = original.copy()
+
+    def drop_duplicate(name, path):
+        direct = read(init / path)
+        old = init_service(lines, name)
+        new = init_service(direct, name)
+        if old is None or new is None:
+            return
+        section = lines[old]
+        if name == b'loc_launcher':
+            section[0] = section[0].replace(b' /system/vendor/bin/loc_launcher\n',
+                                            b' /vendor/bin/loc_launcher\n')
+        if section == direct[new]:
+            if lines[old.stop:old.stop + 1] == [b'\n']:
+                del lines[old.stop]
+            del lines[old]
+
+    drop_duplicate(b'loc_launcher', 'loc-launcher.rc')
+    drop_duplicate(b'time_daemon', 'init.time_daemon.rc')
+    if (b'import /vendor/etc/init/hw/init.target.rc\n' in lines and
+            b'import /vendor/etc/init/hw/init.qti.kernel.rc\n' in read(init / 'hw/init.target.rc')):
+        drop_duplicate(b'vendor.msm_irqbalance', 'hw/init.qti.kernel.rc')
+
+    # Android scans /odm/etc/init directly. Its hw subdirectory needs one import.
+    bt = b'import /odm/etc/init/init.oplus.bt.rc\n'
+    display = b'import /odm/etc/init/hw/init.oplus.display.rc\n'
+    if lines.count(bt) == 1 and read(root / 'odm/etc/init/init.oplus.bt.rc'):
+        lines.remove(bt)
+    if lines.count(display) == 2 and read(root / 'odm/etc/init/hw/init.oplus.display.rc'):
+        del lines[lines.index(display, lines.index(display) + 1)]
+    if lines != original:
+        board.write_bytes(b''.join(lines))
+
+
 def match_sun_vp9_points(ctx, file, file_path, *args, **kwargs):
     # Preserve up to 120 fps for smaller frames within the 2,211,840 blocks/s limit.
     def update(match):
@@ -352,6 +409,10 @@ module = ExtractUtilsModule(
     namespace_imports=namespace_imports,
     add_firmware_proprietary_file=True,
 )
+module.add_postprocess_fn(
+    lambda _: dedupe_hummer_init(Path(module.vendor_path) / 'proprietary')
+)
+
 
 if __name__ == '__main__':
     utils = ExtractUtils.device(module)

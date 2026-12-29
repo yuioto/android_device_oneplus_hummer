@@ -200,7 +200,6 @@ ro.vendor.beluga.s=0x900
 ro.vendor.beluga.t=0x240
 wifi.aware.interface=wifi-aware0
 ro.camera.enableCamera1MaxZsl=1
-ro.camerax.extensions.enabled=true
 ro.camera.disableHeicUltraHDR=1
 persist.sys.fuse.passthrough.enable=true
 ro.incremental.enable=yes

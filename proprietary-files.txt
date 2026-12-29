@@ -375,7 +375,7 @@ vendor/lib64/hw/vendor.qti.hardware.bluetooth_sar@aidl-impl.so
 vendor/lib64/libbtnv.so
 vendor/lib64/vendor.qti.hardware.bluetooth_sar-V1-ndk.so
 
-# Camera (CamX / CHI / OPLUS Tuning) (1108)
+# Camera (CamX / CHI / OPLUS Tuning) (1083)
 odm/etc/camera/AIAEVideoModel.bin
 odm/etc/camera/AiFace.json
 odm/etc/camera/BodySeg.json
@@ -1080,7 +1080,6 @@ odm/etc/init/init.camera_process.rc
 odm/etc/init/init.camera_upate.rc
 odm/etc/nfc/pnscr/sn100u_ese_disableIso.pnscr
 odm/etc/nfc/pnscr/sn100u_ese_disableIsoRead.pnscr
-odm/etc/permissions/fake_camera_extensions.xml
 odm/etc/vintf/manifest/manifest_oplus_camera_rfi.xml
 odm/etc/vintf/manifest/vendor.oplus.camera.aon-impl.xml
 odm/lib64/camera/awb_parameter_default.bin

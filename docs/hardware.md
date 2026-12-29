@@ -29,6 +29,23 @@ according to its own build rules. Board-specific product hooks belong in
 Keep distribution-only SELinux mappings with that hook. The common device
 tree does not define a lunch target.
 
+### IMS capabilities
+
+Products that already supply and select a working Android ImsService can
+restore the previous IMS, VoLTE, video calling and Wi-Fi calling declarations
+by adding the following line to their product makefile after device.mk.
+
+```make
+$(call inherit-product, device/oneplus/hummer/ims.mk)
+```
+
+The fragment only supplies the feature XML and three framework resources.
+Use it when all three device capabilities apply. Products with their own
+capability declarations can keep those instead. Provide the service package
+selection, media support and matching radio interfaces separately. Check
+both current and compat ImsService declarations when integrating a vendor
+stack. Leave the fragment out of products without a provider.
+
 ### Inputs to check in the Android source tree
 
 | Path | Purpose |
@@ -104,8 +121,24 @@ linker can resolve SoundDose to the platform MelProcessor with a different
 object layout. Check the five providers with the Hummer audio VM test
 after extraction. Keep the extracted contents outside source control.
 
+The stock camera extension XML points to a missing implementation JAR.
+Leave the optional platform proxy in place. To enable camera extensions
+on another product, provide a working Camera2 extension service or OEM
+library and set `ro.camerax.extensions.enabled=true` on that product.
+Check the reported modes with the physical cameras. AOSP's Cuttlefish
+extension samples emulate effects and are unsuitable for this check.
+
 ### Device-specific checks after extraction
 
+- Re-extract the init scripts when updating an older vendor tree. Regenerating
+  makefiles alone skips extraction postprocessing. Android loads the QCOM
+  hardware scripts through imports and also scans the top level of each
+  partition's init directory. Keep the location launcher and time daemon
+  in their own files, IRQ balancing in `hw/init.qti.kernel.rc`, the Bluetooth
+  script in the ODM scan and one explicit display import. Run
+  `build/tests/test_boot_fixups.py` with `ANDROID_BUILD_TOP` set. When
+  changing firmware, check imports too. The host init verifier normally
+  skips imported files.
 - Keep project ID `24811` in product.prop. The fingerprint and NFC
   services look up `ro.separate.soft`. The exact system_ext context
   makes this a read-only build property. Verify the project mapping and
@@ -196,6 +229,41 @@ The matching APK and patched library registered all seven media methods
 on arm64 ART. The vendor VINTF manifests do not declare the standard AOSP
 `IRadioIms` endpoint expected by this trial. Keep the services out of the
 product until a compatible provider and radio path have been validated.
+
+## GSI framework compatibility
+
+Run from the Android source root with the Android host tools built. Use
+an unpacked Hummer target-files directory and a local raw Android 17 GSI
+that bundles product and system_ext under system. The ext4 path extracts
+only the selected metadata and APEX packages with debugfs. The EROFS path
+uses fsck.erofs to extract the image, so allow enough temporary space.
+The tool never mounts a disk or contacts a device. Each run requires a
+new output directory.
+
+```sh
+umask 022
+tool=device/oneplus/hummer/build/tests/check_gsi_vintf.py
+python3 -B "$tool" "$gsi" "$target_files" out/gsi-original
+```
+
+Check the exit status and both SKU logs. A GSI can start init and reach
+Binder while missing the 7.3 kernel rules or device HAL declarations.
+To evaluate the existing Hummer and QCOM framework matrix sources in a
+temporary copy, use a separate invocation.
+
+```sh
+umask 022
+python3 -B "$tool" "$gsi" "$target_files" out/gsi-hummer --with-hummer
+```
+
+The second invocation writes `compatibility_matrix.hummer.xml` only if the
+schema check and both default and sun checks pass. It tests the extra
+framework matrix under `/system_ext/etc/vintf/` and leaves the GSI intact.
+Both runs use the target's VENDOR, ODM, kernel release and kernel config,
+and the framework and vendor APEX files. A device product inheriting the
+Hummer BoardConfig already supplies these rules. Avoid including them
+twice. A compatible result covers VINTF only. It does not establish that
+hardware services work or that this system can boot on a phone.
 
 ## Offline validation
 
