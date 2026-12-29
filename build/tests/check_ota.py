@@ -618,7 +618,9 @@ def main():
         check_kernel(images, target, product, HOST, Path(folder))
         check_avb(images, target, HOST, props["ro.build.type"])
         check_filesystems(images, HOST, Path(folder))
-        if args.readback:
+    if args.readback:
+        # Drop extracted filesystems before reconstructing the full payload.
+        with tempfile.TemporaryDirectory(dir=product.parent) as folder:
             readback(HOST, Path(folder), package, offset, manifest)
 
 
