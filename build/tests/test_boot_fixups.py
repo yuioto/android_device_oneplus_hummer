@@ -83,6 +83,97 @@ class BootFixups(unittest.TestCase):
                 fixup.run(None, None, str(path))
                 self.assertEqual(path.read_text(), setup + changed)
 
+    def test_duplicate_location_launcher(self):
+        old = ("service loc_launcher /system/vendor/bin/loc_launcher\n"
+               "    class late_start\n    user mock\n    group mock\n\n")
+        direct = old.replace("/system/vendor/", "/vendor/")
+        setup = "on post-fs-data\n    mkdir /data/vendor/mock\n"
+        keep = "on boot\n    start mock\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init = root / "vendor/etc/init"
+            board = init / "hw/init.qcom.rc"
+            board.parent.mkdir(parents=True)
+            standalone = init / "loc-launcher.rc"
+            fixup = FIXUPS["dedupe_hummer_init"]
+            board.write_text(old + keep)
+            fixup(root)
+            self.assertEqual(board.read_text(), old + keep)
+            alias = root / "alias.rc"
+            alias.write_text(direct + setup)
+            standalone.symlink_to(alias)
+            fixup(root)
+            self.assertEqual(board.read_text(), old + keep)
+            standalone.unlink()
+            for changed in (setup, direct + direct, direct.replace("late_start", "main"),
+                            direct.replace("bin/loc_launcher", "bin/other"),
+                            direct + "    disabled\n"):
+                standalone.write_text(changed)
+                fixup(root)
+                self.assertEqual(board.read_text(), old + keep)
+            standalone.write_text(direct + setup)
+            board.write_text(old + old + keep)
+            fixup(root)
+            self.assertEqual(board.read_text(), old + old + keep)
+            board.write_text(old + keep)
+            for _ in range(2):
+                fixup(root)
+                self.assertEqual(board.read_text(), keep)
+                self.assertEqual(standalone.read_text(), direct + setup)
+
+    def test_duplicate_hardware_imports(self):
+        bt = "import /odm/etc/init/init.oplus.bt.rc\n"
+        display = "import /odm/etc/init/hw/init.oplus.display.rc\n"
+        target = "import /vendor/etc/init/hw/init.target.rc\n"
+        kernel = "import /vendor/etc/init/hw/init.qti.kernel.rc\n"
+        irq = "service vendor.msm_irqbalance /vendor/bin/balance\n    disabled\n"
+        other = "service vendor.msm_irqbal_lb /vendor/bin/balance_lb\n    disabled\n"
+        clock = "service time_daemon /vendor/bin/time_daemon\n    capabilities SYS_TIME\n"
+        action = "# Set vendor-ril path\non property:vendor.rild.libpath=*\n    start mock\n"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            init = root / "vendor/etc/init"
+            odm = root / "odm/etc/init"
+            (init / "hw").mkdir(parents=True)
+            (odm / "hw").mkdir(parents=True)
+            board = init / "hw/init.qcom.rc"
+            original = display + bt + target + display + irq + other + clock + "\n" + action
+            board.write_text(original)
+            (init / "hw/init.qti.kernel.rc").write_text(irq)
+            direct = init / "init.time_daemon.rc"
+            direct.write_text(clock.replace("SYS_TIME", "OTHER"))
+            fixup = FIXUPS["dedupe_hummer_init"]
+            fixup(root)
+            self.assertEqual(board.read_text(), original)
+            (init / "hw/init.target.rc").write_text(kernel)
+            (odm / "init.oplus.bt.rc").write_text(action)
+            (odm / "hw/init.oplus.display.rc").write_text(action)
+            direct.write_text("on post-fs-data\n    start time_daemon\n" + clock)
+            for _ in range(2):
+                fixup(root)
+                self.assertEqual(board.read_text(), display + target + other + action)
+                self.assertIn("    start time_daemon\n", direct.read_text())
+
+    def test_extracted_init_services(self):
+        init = VENDOR / "etc/init"
+        board = (init / "hw/init.qcom.rc").read_text().splitlines()
+        odm = VENDOR.parent / "odm/etc/init"
+        self.assertTrue((odm / "init.oplus.bt.rc").is_file())
+        self.assertTrue((odm / "hw/init.oplus.display.rc").is_file())
+        self.assertNotIn("import /odm/etc/init/init.oplus.bt.rc", board)
+        self.assertEqual(board.count("import /odm/etc/init/hw/init.oplus.display.rc"), 1)
+        self.assertIn("import /vendor/etc/init/hw/init.target.rc", board)
+        self.assertIn("import /vendor/etc/init/hw/init.qti.kernel.rc",
+                      (init / "hw/init.target.rc").read_text().splitlines())
+        for name, path in (("loc_launcher", "loc-launcher.rc"),
+                           ("time_daemon", "init.time_daemon.rc"),
+                           ("vendor.msm_irqbalance", "hw/init.qti.kernel.rc")):
+            with self.subTest(name=name):
+                prefix = f"service {name} "
+                self.assertFalse(any(line.startswith(prefix) for line in board))
+                direct = (init / path).read_text().splitlines()
+                self.assertEqual(sum(line.startswith(prefix) for line in direct), 1)
+
     def test_wifi_import(self):
         key = "vendor/etc/init/hw/init.qcom.rc"
         fixup = FIXUPS["module"].blob_fixups[key]

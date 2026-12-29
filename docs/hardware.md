@@ -130,6 +130,15 @@ extension samples emulate effects and are unsuitable for this check.
 
 ### Device-specific checks after extraction
 
+- Re-extract the init scripts when updating an older vendor tree. Regenerating
+  makefiles alone skips extraction postprocessing. Android loads the QCOM
+  hardware scripts through imports and also scans the top level of each
+  partition's init directory. Keep the location launcher and time daemon
+  in their own files, IRQ balancing in `hw/init.qti.kernel.rc`, the Bluetooth
+  script in the ODM scan and one explicit display import. Run
+  `build/tests/test_boot_fixups.py` with `ANDROID_BUILD_TOP` set. When
+  changing firmware, check imports too. The host init verifier normally
+  skips imported files.
 - Keep project ID `24811` in product.prop. The fingerprint and NFC
   services look up `ro.separate.soft`. The exact system_ext context
   makes this a read-only build property. Verify the project mapping and
