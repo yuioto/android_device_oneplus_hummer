@@ -175,6 +175,13 @@ def match_sun_vp9_points(ctx, file, file_path, *args, **kwargs):
 
 
 blob_fixups: blob_fixups_user_type = {
+    # libvintf ignores the HIDL transport on this local AIDL instance.
+    'odm/etc/vintf/manifest/manifest_oplus_nfc_aidl.xml': blob_fixup()
+        .regex_replace(
+            r'(<hal format="aidl">[ \t]*\r?\n[ \t]*<name>vendor\.oplus\.hardware\.nfc</name>[ \t]*\r?\n)'
+            r'[ \t]*<transport>hwbinder</transport>[ \t]*\r?\n',
+            r'\1',
+        ),
     (
         'vendor/etc/media_codecs.xml',
         'vendor/etc/media_codecs_sun.xml',

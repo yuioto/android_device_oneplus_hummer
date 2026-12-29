@@ -1,0 +1,331 @@
+From 5efdbc41e031faa5ee870c4b8960d0e5c8fe9b7a Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Tue, 29 Dec 2026 19:01:40 +0800
+Subject: [PATCH] power: preserve hint session identity and serialize lifecycle
+ changes
+
+Propagate session creation errors before reading a configuration. Assign a stable positive ID to each live session, including closed sessions that still have clients. Reuse IDs only after destruction and skip live IDs on wraparound.
+
+Replace the process-wide activity table with per-session state. Release task requests and efficiency records against the previous threads, keep paused replacements inactive and prevent later updates from reactivating a closed session. Return the diagnostic required by setThreads.
+
+Compare both factories on Android 17 AIDL V7 over ARM64 Binder with two independent clients across the ACK and YAAP builds. Check shared threads, backend failures, pause, resume, close, ID wrap and concurrent calls against simulated perf requests.
+---
+ Power.cpp            |   7 ++-
+ PowerHintSession.cpp | 113 +++++++++++++++++++++++--------------------
+ PowerHintSession.h   |  11 +++--
+ 3 files changed, 72 insertions(+), 59 deletions(-)
+
+diff --git a/Power.cpp b/Power.cpp
+index f0a1682..7a56e1c 100644
+--- a/Power.cpp
++++ b/Power.cpp
+@@ -189,6 +189,9 @@ ndk::ScopedAStatus Power::createHintSession(int32_t tgid, int32_t uid,
+         return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
+     }
+     *_aidl_return = setPowerHintSession(tgid, uid, threadIds, durationNanos);
++    if (!*_aidl_return) {
++        return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
++    }
+     return ndk::ScopedAStatus::ok();
+ }
+
+@@ -196,8 +199,8 @@ ndk::ScopedAStatus Power::createHintSessionWithConfig(
+         int32_t tgid, int32_t uid, const std::vector<int32_t>& threadIds, int64_t durationNanos,
+         SessionTag, SessionConfig* config, std::shared_ptr<IPowerHintSession>* _aidl_return) {
+     auto out = createHintSession(tgid, uid, threadIds, durationNanos, _aidl_return);
+-    static_cast<PowerHintSessionImpl*>(_aidl_return->get())->getSessionConfig(config);
+-    return out;
++    if (!out.isOk()) return out;
++    return (*_aidl_return)->getSessionConfig(config);
+ }
+
+ ndk::ScopedAStatus Power::getSessionChannel(int32_t, int32_t, ChannelConfig* _aidl_return) {
+diff --git a/PowerHintSession.cpp b/PowerHintSession.cpp
+index b905c15..b3adde3 100644
+--- a/PowerHintSession.cpp
++++ b/PowerHintSession.cpp
+@@ -13,6 +13,8 @@
+ #include <cutils/properties.h>
+ #include <dlfcn.h>
+ #include <cmath>
++#include <cstdint>
++#include <set>
+
+ #define PERF_EXT_LIB_PROP "ro.vendor.extension_library"
+ #define ADPF_DEBUG_PROP "vendor.debug.enable.adpf"
+@@ -33,8 +35,19 @@
+ #include <android-base/logging.h>
+ #include "android/binder_auto_utils.h"
+
+-std::unordered_map<PowerHintSessionImpl*, int32_t> mPowerHintSessions;
+-std::mutex mSessionLock;
++namespace {
++std::mutex idLock;
++std::set<int32_t> sessionIds;
++int32_t lastSessionId = 0;
++
++int32_t allocateSessionId() {
++    std::lock_guard<std::mutex> lock(idLock);
++    do {
++        lastSessionId = lastSessionId == INT32_MAX ? 1 : lastSessionId + 1;
++    } while (!sessionIds.insert(lastSessionId).second);
++    return lastSessionId;
++}
++}  // namespace
+
+ static int validateBoost(int boostVal, int boostSum) {
+     boostSum += boostVal;
+@@ -137,7 +150,7 @@ bool PowerHintSessionImpl::taskLoadBoost(int loadType) {
+         int numThreads =
+                 (mThreadIds.size() > MAX_TLB_THREADS) ? MAX_TLB_THREADS : mThreadIds.size();
+         int size = numThreads * 2;
+-        int list[size];
++        int list[MAX_TLB_THREADS * 2];
+         for (int i = 0; i < size; i += 2) {
+             list[i] = SCHED_TASK_LOAD_BOOST;
+             list[i + 1] = (std::abs(boostSum) & 0x7F) | ((boostSum < 0) ? 0x80 : 0x00) |
+@@ -159,17 +172,6 @@ bool PowerHintSessionImpl::taskLoadBoost(int loadType) {
+     return true;
+ }
+
+-bool isSessionAlive(PowerHintSessionImpl* session) {
+-    if (mPowerHintSessions.find(session) != mPowerHintSessions.end()) return true;
+-    return false;
+-}
+-
+-bool isSessionActive(PowerHintSessionImpl* session) {
+-    if (!isSessionAlive(session)) return false;
+-    if (mPowerHintSessions[session] == 1) return true;
+-    return false;
+-}
+-
+ std::shared_ptr<aidl::android::hardware::power::IPowerHintSession> setPowerHintSession(
+         int32_t tgid, int32_t uid, const std::vector<int32_t>& threadIds, int64_t durationNanos) {
+     LOG(INFO) << "setPowerHintSession ";
+@@ -186,14 +188,6 @@ int64_t getSessionPreferredRate() {
+     return 16666666L;
+ }
+
+-void setSessionActivity(PowerHintSessionImpl* session, bool flag) {
+-    std::lock_guard<std::mutex> mLockGuard(mSessionLock);
+-    if (flag)
+-        mPowerHintSessions[session] = 1;
+-    else
+-        mPowerHintSessions[session] = 0;
+-}
+-
+ void PowerHintSessionImpl::getPerfProperties() {
+     char perfClientLib[PROPERTY_VALUE_MAX] = {0};
+     if (!property_get(PERF_EXT_LIB_PROP, perfClientLib, nullptr)) {
+@@ -221,7 +215,8 @@ void PowerHintSessionImpl::getPerfProperties() {
+
+ PowerHintSessionImpl::PowerHintSessionImpl(int32_t tgid, int32_t uid,
+                                            const std::vector<int32_t>& threadIds,
+-                                           int64_t durationNanos) {
++                                           int64_t durationNanos)
++    : mSessionId(allocateSessionId()) {
+     mUid = uid;
+     mTgid = tgid;
+     mHandle = -1;
+@@ -241,19 +236,22 @@ PowerHintSessionImpl::PowerHintSessionImpl(int32_t tgid, int32_t uid,
+     mTLBoostSum = 0;
+     mIsTopAppGame = false;
+     updateTargetWorkDuration(durationNanos);  // mTargetWorkDurationNanos, mThresholdNanos
+-    setSessionActivity(this, true);
+ }
+
+ PowerHintSessionImpl::~PowerHintSessionImpl() {
+     close();
++    std::lock_guard<std::mutex> lock(idLock);
++    sessionIds.erase(mSessionId);
+ }
+
+ void PowerHintSessionImpl::releaseLowCpuUtil() {
+-    for (int i = 0; i < mNumPowerEfficiencyThreads; i++) {
+-        if (mThreadIds[i] == 0) continue;
++    for (int32_t tid : mThreadIds) {
++        if (mNumPowerEfficiencyThreads == 0) break;
++        if (tid == 0) continue;
+
+-        // TODO: Relegate(EngineHints::EH_HIGH_CPUUTIL, mTopAppName, mThreadIds[i], 0);
+-        if (mDebug) LOG(INFO) << "Released low cpu util hint for thread " << mThreadIds[i];
++        // TODO: Relegate(EngineHints::EH_HIGH_CPUUTIL, mTopAppName, tid, 0);
++        if (mDebug) LOG(INFO) << "Released low cpu util hint for thread " << tid;
++        --mNumPowerEfficiencyThreads;
+     }
+     mNumPowerEfficiencyThreads = 0;
+ }
+@@ -281,6 +279,8 @@ double PowerHintSessionImpl::nextSupportedFPS(double fps) {
+ }
+
+ ndk::ScopedAStatus PowerHintSessionImpl::updateTargetWorkDuration(int64_t in_targetDurationNanos) {
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState == State::Closed) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+     // TODO: top app is game check
+     if (in_targetDurationNanos <= 0) {
+         LOG(ERROR) << "Invalid target work duration";
+@@ -298,7 +298,8 @@ ndk::ScopedAStatus PowerHintSessionImpl::updateTargetWorkDuration(int64_t in_tar
+
+ ndk::ScopedAStatus PowerHintSessionImpl::reportActualWorkDuration(
+         const std::vector<::aidl::android::hardware::power::WorkDuration>& in_durations) {
+-    if (!isSessionActive(this)) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState != State::Active) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+     // TODO: top app is game check
+     int64_t targetWorkDurationNanos = mTargetWorkDurationNanos;
+     if (targetWorkDurationNanos == -1 || in_durations.empty()) {
+@@ -330,20 +331,24 @@ ndk::ScopedAStatus PowerHintSessionImpl::reportActualWorkDuration(
+
+ ndk::ScopedAStatus PowerHintSessionImpl::pause() {
+     LOG(INFO) << "PowerHintSessionImpl::pause ";
+-    if (isSessionActive(this)) {
+-        sendHint(aidl::android::hardware::power::SessionHint::CPU_LOAD_RESET);
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState == State::Active) {
++        resetBoost();
+         taskLoadBoost(LOAD_RESET);
++        releaseLowCpuUtil();
+         mConsecutiveDownCount = 0;
+-        setSessionActivity(this, false);
++        mState = State::Paused;
+     }
+     return ndk::ScopedAStatus::ok();
+ }
+
+ ndk::ScopedAStatus PowerHintSessionImpl::resume() {
+     LOG(INFO) << "PowerHintSessionImpl::resume ";
+-    if (isSessionAlive(this) && !isSessionActive(this)) {
+-        setSessionActivity(this, true);
+-        sendHint(aidl::android::hardware::power::SessionHint::CPU_LOAD_RESUME);
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState == State::Paused) {
++        mState = State::Active;
++        perfBoost(0, LOAD_RESUME);
++        if (mPowerEfficiencyMode) hintLowCpuUtil();
+     }
+     return ndk::ScopedAStatus::ok();
+ }
+@@ -351,15 +356,14 @@ ndk::ScopedAStatus PowerHintSessionImpl::resume() {
+ ndk::ScopedAStatus PowerHintSessionImpl::close() {
+     LOG(INFO) << "PowerHintSessionImpl::close ";
+
+-    if (isSessionAlive(this)) {
+-        sendHint(aidl::android::hardware::power::SessionHint::CPU_LOAD_RESET);
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState != State::Closed) {
++        resetBoost();
+         taskLoadBoost(LOAD_RESET);
+         releaseLowCpuUtil();
+         mThreadIds.clear();
+
+-        mSessionLock.lock();
+-        mPowerHintSessions.erase(this);
+-        mSessionLock.unlock();
++        mState = State::Closed;
+     }
+     return ndk::ScopedAStatus::ok();
+ }
+@@ -367,7 +371,8 @@ ndk::ScopedAStatus PowerHintSessionImpl::close() {
+ ndk::ScopedAStatus PowerHintSessionImpl::sendHint(
+         aidl::android::hardware::power::SessionHint hint) {
+     LOG(INFO) << "PowerHintSessionImpl::sendHint ";
+-    if (!isSessionActive(this)) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState != State::Active) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+     switch (hint) {
+         case aidl::android::hardware::power::SessionHint::CPU_LOAD_UP:
+             perfBoost(20, LOAD_UP);
+@@ -393,31 +398,33 @@ ndk::ScopedAStatus PowerHintSessionImpl::setThreads(const std::vector<int32_t>&
+     LOG(INFO) << "PowerHintSessionImpl::setThreads "
+               << printThreads(threadIds, static_cast<int>(threadIds.size()));
+     if (threadIds.size() == 0) {
+-        LOG(ERROR) << "Threads list is empty";
+-        return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_ARGUMENT);
++        return ndk::ScopedAStatus::fromExceptionCodeWithMessage(EX_ILLEGAL_ARGUMENT,
++                                                               "Threads list is empty");
++    }
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState == State::Closed) {
++        return ndk::ScopedAStatus::fromExceptionCodeWithMessage(EX_ILLEGAL_STATE,
++                                                               "Session is closed");
+     }
++    releaseLowCpuUtil();
++    taskLoadBoost(LOAD_RESET);
+     mThreadIds = threadIds;
+-
+-    // reset task load boost
+     mConsecutiveDownCount = 0;
+-    taskLoadBoost(LOAD_RESET);
+-
+-    // reset session hint
+-    if (mPowerEfficiencyMode)
+-        setMode(aidl::android::hardware::power::SessionMode::POWER_EFFICIENCY,
+-                mPowerEfficiencyMode);
++    if (mPowerEfficiencyMode && mState == State::Active) hintLowCpuUtil();
+     return ndk::ScopedAStatus::ok();
+ }
+
+ ndk::ScopedAStatus PowerHintSessionImpl::setMode(aidl::android::hardware::power::SessionMode mode,
+                                                  bool enabled) {
++    std::lock_guard<std::mutex> lock(mLock);
++    if (mState == State::Closed) return ndk::ScopedAStatus::fromExceptionCode(EX_ILLEGAL_STATE);
+     // TODO: top app is game check
+     switch (mode) {
+         case aidl::android::hardware::power::SessionMode::POWER_EFFICIENCY:
+             LOG(INFO) << "PowerHintSessionImpl::setMode: mode = POWER_EFFICIENCY, enabled = "
+                       << enabled;
+             releaseLowCpuUtil();
+-            if (enabled) {
++            if (enabled && mState == State::Active) {
+                 hintLowCpuUtil();
+             }
+             mPowerEfficiencyMode = enabled;
+@@ -432,6 +439,6 @@ ndk::ScopedAStatus PowerHintSessionImpl::setMode(aidl::android::hardware::power:
+
+ ndk::ScopedAStatus PowerHintSessionImpl::getSessionConfig(
+         aidl::android::hardware::power::SessionConfig* _aidl_return) {
+-    _aidl_return->id = 1;
++    _aidl_return->id = mSessionId;
+     return ndk::ScopedAStatus::ok();
+ }
+diff --git a/PowerHintSession.h b/PowerHintSession.h
+index 223f561..3720f4a 100644
+--- a/PowerHintSession.h
++++ b/PowerHintSession.h
+@@ -11,8 +11,6 @@
+ #include <aidl/android/hardware/power/SessionMode.h>
+ #include <aidl/android/hardware/power/WorkDuration.h>
+ #include <mutex>
+-#include <set>
+-#include <unordered_map>
+
+ enum LOAD_TYPE { LOAD_UP, LOAD_DOWN, LOAD_RESET, LOAD_RESUME };
+
+@@ -37,6 +35,8 @@ class PowerHintSessionImpl : public aidl::android::hardware::power::BnPowerHintS
+                                bool enabled) override;
+     ndk::ScopedAStatus getSessionConfig(
+             aidl::android::hardware::power::SessionConfig* _aidl_return) override;
++
++  private:
+     double nextSupportedFPS(double fps);
+     bool perfBoost(int boostVal, int hintType);
+     bool taskLoadBoost(int loadType);
+@@ -45,7 +45,10 @@ class PowerHintSessionImpl : public aidl::android::hardware::power::BnPowerHintS
+     void releaseLowCpuUtil();
+     void resetBoost();
+
+-  private:
++    enum class State { Active, Paused, Closed };
++    const int32_t mSessionId;
++    std::mutex mLock;
++    State mState = State::Active;
+     int32_t mUid;
+     int32_t mTgid;
+     int mHandle;
+@@ -67,4 +70,4 @@ class PowerHintSessionImpl : public aidl::android::hardware::power::BnPowerHintS
+     std::string mTopAppName;
+     bool mIsTopAppGame;
+ };
+-#endif /* __POWERHINTSESSION__ */
+\ No newline at end of file
++#endif /* __POWERHINTSESSION__ */

@@ -41,6 +41,26 @@ def transform(name, text, **kwargs):
 
 
 class BootFixups(unittest.TestCase):
+    def test_local_nfc_aidl_transport(self):
+        key = "odm/etc/vintf/manifest/manifest_oplus_nfc_aidl.xml"
+        fixup = FIXUPS["module"].blob_fixups[key]
+        service = ('    <hal format="aidl">\n'
+                   '        <name>vendor.oplus.hardware.nfc</name>\n'
+                   '        <transport>hwbinder</transport>\n'
+                   '        <version>3</version>\n'
+                   '    </hal>\n')
+        other = (service.replace('format="aidl"', 'format="hidl"') +
+                 service.replace('hwbinder', 'inet') +
+                 service.replace('.nfc<', '.nfcExtns<'))
+        expected = service.replace('        <transport>hwbinder</transport>\n', '')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "manifest.xml"
+            for newline in ("\n", "\r\n"):
+                path.write_bytes((service + other).replace("\n", newline).encode())
+                for _ in range(2):
+                    fixup.run(None, None, str(path))
+                    self.assertEqual(path.read_text(), expected + other)
+
     def test_optional_ipa_logger(self):
         key = "vendor/etc/init/ipacm-diag.rc"
         fixup = FIXUPS["module"].blob_fixups[key]

@@ -52,16 +52,29 @@ its device manifest stay in place.
 
 For the QTI Power HAL at `0ff2f721ec01df8ef574e33c781d95eebc3a5feb`,
 review the [Power HAL patches](../patches/vendor_qcom_opensource_power/)
-against `vendor/qcom/opensource/power`. Apply any missing changes in
-order from the Android source root. Skip changes already present in
-your tree.
+against `vendor/qcom/opensource/power`. Patch 4 builds on the pause
+handling in patch 3. Patch 5 matches Android 17's frozen V7 power
+interface. Recheck the linked provider version when changing branches.
+For a clean checkout at the revision above, run from the Android root.
 
 ```sh
+(
+set -e
+umask 022
 power=vendor/qcom/opensource/power
 series="$PWD/device/oneplus/hummer/patches/vendor_qcom_opensource_power"
-git -C "$power" apply --check "$series"/*.patch &&
-    git -C "$power" apply "$series"/*.patch
+for change in "$series"/*.patch
+do
+    git -C "$power" apply --check "$change"
+    git -C "$power" apply "$change"
+done
+)
 ```
+
+If part of the series is present, start with the first missing change.
+The vendor image check compares the QTI provider's direct AIDL dependency
+with its IPower/default declaration. Verify the runtime interface version
+and distinct, stable session IDs over Binder as well.
 
 Check that the aggregate support masks match individual queries and
 that cancelled interactions and paused sessions release their requests.
