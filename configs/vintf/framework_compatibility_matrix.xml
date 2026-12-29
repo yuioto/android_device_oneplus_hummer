@@ -130,6 +130,14 @@
         </interface>
     </hal>
     <hal format="aidl" optional="true">
+        <name>vendor.qti.snapdragonServices</name>
+        <version>1</version>
+        <interface>
+            <name>ISnapdragonServices</name>
+            <instance>default</instance>
+        </interface>
+    </hal>
+    <hal format="aidl" optional="true">
         <name>vendor.qti.hardware.qteeconnector</name>
         <version>1</version>
         <interface>

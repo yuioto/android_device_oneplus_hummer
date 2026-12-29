@@ -113,6 +113,14 @@ frame timing, thermal behaviour and power on the running system.
 
 Use the matching public ColorOS 17 PKR110 full OTA for [extraction](../extract-files.py).
 Run extraction again when the proprietary lists or library fixups change.
+The Sun perf2 HAL also needs the Snapdragon Services process. The client
+library alone lets perf2 start but leaves it waiting for
+`ISnapdragonServices/default`. Extract the executable, init script and
+device manifest together. The image check verifies the provider and
+client dependencies, manifest version, init identity and Binder label.
+Check the running services for repeated lookup failures before measuring
+frame timing and energy use.
+
 The vendor audio core and its plug-ins must be tested together. The
 `_hummer` dependencies retain their private names to avoid replacing
 platform libraries. Each plug-in using the vendor StreamSwitcher also

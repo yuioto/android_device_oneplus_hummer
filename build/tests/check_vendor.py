@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Validate the Hummer vendor namespace, audio services and sensor sub-HALs."""
+"""Validate the Hummer vendor namespace, audio, power, performance and sensor services."""
 import argparse
 import os
 import posixpath
@@ -180,20 +180,51 @@ def aidl_instances(root, partition):
                     yield f"{package}.{name}/{instance.text}", hal
 
 
-def check_power(root, objects):
-    service = "vendor/bin/hw/android.hardware.power-service-qti"
+def provider_version(root, objects, service, instance):
+    package = instance.rsplit(".", 1)[0]
     if service not in objects:
         raise ValueError(f"missing {service}")
     linked = [match[1] for dep in objects[service].needed
-              if (match := re.fullmatch(r"android\.hardware\.power-V([1-9]\d*)-ndk\.so", dep))]
+              if (match := re.fullmatch(rf"{re.escape(package)}-V([1-9]\d*)-ndk\.so", dep))]
     declared = []
     for part in ("vendor", "odm"):
         for name, hal in aidl_instances(root, part):
-            if name == "android.hardware.power.IPower/default":
+            if name == instance:
                 declared.extend([v.text for v in hal.findall("version")] or ["1"])
     if len(linked) != 1 or declared != linked:
-        raise ValueError(f"IPower/default VINTF versions {declared}, linked QTI AIDL versions {linked}")
+        raise ValueError(f"{instance} VINTF versions {declared}, linked QTI AIDL versions {linked}")
     return linked[0]
+
+
+def check_power(root, objects):
+    return provider_version(root, objects, "vendor/bin/hw/android.hardware.power-service-qti",
+                            "android.hardware.power.IPower/default")
+
+
+def check_snapdragon(root, objects):
+    service = "vendor/bin/snapdragon_services"
+    package = "vendor.qti.snapdragonServices"
+    instance = f"{package}.ISnapdragonServices/default"
+    version = provider_version(root, objects, service, instance)
+    client = "vendor/bin/hw/vendor.qti.hardware.perf2-hal-service"
+    if client not in objects or f"{package}-V{version}-ndk.so" not in objects[client].needed:
+        raise ValueError(f"missing perf2 client for {instance} V{version}")
+
+    # This dedicated stock rc contains one service and no actions.
+    script = root / "vendor/etc/init/snapdragon_services.rc"
+    if not script.is_file():
+        raise ValueError(f"missing {script.name}")
+    rows = [line.partition("#")[0].split() for line in script.read_text().splitlines()]
+    rows = [row for row in rows if row]
+    options = [["class", "hal"], ["interface", "aidl", instance], ["user", "system"], ["group", "system"]]
+    if not rows or rows[0] != ["service", package, "/" + service] or sorted(rows[1:]) != sorted(options):
+        raise ValueError(f"unexpected {script.name} service for {instance}")
+
+    contexts = root / "vendor/etc/selinux/vendor_service_contexts"
+    rows = [line.partition("#")[0].split() for line in contexts.read_text().splitlines()]
+    if [row[1:] for row in rows if row and row[0] == instance] != [["u:object_r:vendor_hal_snapx_service:s0"]]:
+        raise ValueError(f"missing or incorrect service context for {instance}")
+    return version
 
 
 def check_services(root):
@@ -233,11 +264,12 @@ def check(root, system):
     check_dependencies(objects, llndk)
     count = check_audio(root, objects)
     power = check_power(root, objects)
+    snap = check_snapdragon(root, objects)
     check_services(root)
     sensors = check_sensors(root, objects)
     print(f"Vendor namespace: {len(objects)} ARM64 ELF files, {count} audio entry points, "
           f"{len(AUDIO_SERVICES)} ODM audio declarations and labels, {sensors} sensor sub-HALs, "
-          f"IPower/default V{power}")
+          f"IPower/default V{power}, ISnapdragonServices/default V{snap}")
 
 
 if __name__ == "__main__":
