@@ -42,6 +42,14 @@ tree does not define a lunch target.
 | `hardware/oneplus` | Optional alert slider key handler and calibration |
 | `tools/extract-utils`, `vendor/oneplus/hummer` | Extraction utilities and generated device-specific inputs |
 
+Android 17 declares the Codec2 `IComponentStore/default2` instance in
+`system/sepolicy/private/service_contexts`. If SM8750 vendor policy also
+declares it with the same `hal_codec2_service` type, apply the
+[duplicate label patch](../patches/device_qcom_sepolicy_vndr_sm8750/0002-sepolicy-use-platform-codec2-default2-label.patch)
+under `device/qcom/sepolicy_vndr/sm8750`. Skip it if the platform lacks
+the entry or the vendor copy has already been removed. The service and
+its device manifest stay in place.
+
 For the QTI Power HAL at `0ff2f721ec01df8ef574e33c781d95eebc3a5feb`,
 review the [Power HAL patches](../patches/vendor_qcom_opensource_power/)
 against `vendor/qcom/opensource/power`. Apply any missing changes in

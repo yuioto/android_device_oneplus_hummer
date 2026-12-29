@@ -479,11 +479,30 @@ def check_project_id(root):
     print("Verified PKR110 project ID, property type and NFC configuration")
 
 
+def check_service_contexts(root):
+    owners = {}
+    for prefix in ("plat", "system_ext", "product", "vendor", "odm"):
+        folder = "system/system" if prefix == "plat" else prefix
+        table = root / folder / "etc/selinux" / f"{prefix}_service_contexts"
+        for n, line in enumerate(table.read_text().splitlines(), 1):
+            fields = line.partition("#")[0].split()
+            if not fields:
+                continue
+            require(len(fields) == 2, f"Invalid service context at {table}:{n}")
+            name, label = fields
+            require(name not in owners, f"Duplicate Binder service {name} at {table}:{n}")
+            owners[name] = label
+    require(owners.get("android.hardware.media.c2.IComponentStore/default2") ==
+            "u:object_r:hal_codec2_service:s0", "Missing Codec2 default2 service context")
+    print(f"Verified {len(owners)} unique Binder service contexts")
+
+
 def check_filesystems(images, host, tmp):
     for name in ("system", "system_ext", "vendor", "odm", "product"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
     check_project_id(tmp)
+    check_service_contexts(tmp)
     check_vendor.check(tmp, tmp / "system/system")
     check_firmware(tmp / "vendor")
     check_wifi(tmp)

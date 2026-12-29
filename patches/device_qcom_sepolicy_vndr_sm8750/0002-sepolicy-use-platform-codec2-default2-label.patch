@@ -1,0 +1,10 @@
+diff --git a/generic/vendor/common/service_contexts b/generic/vendor/common/service_contexts
+index 14380e3..16b56a1 100644
+--- a/generic/vendor/common/service_contexts
++++ b/generic/vendor/common/service_contexts
+@@ -85,5 +85,4 @@ vendor.qti.hardware.capabilityconfigstore.ICapabilityConfigStore/default u:objec
+ vendor.qti.ims.uceaidlservice.IUceService/default                     u:object_r:vendor_aidl_rcsservice:s0
+ vendor.qti.ims.imscmaidlservice.IImsCmService/default                 u:object_r:vendor_aidl_rcsservice:s0
+-android.hardware.media.c2.IComponentStore/default2                    u:object_r:hal_codec2_service:s0
+ vendor.qti.hardware.dsp.IDspService/default                           u:object_r:vendor_hal_dspmanager_aidlservice:s0
+ mapper/qti                                                            u:object_r:hal_graphics_mapper_service:s0

@@ -229,6 +229,26 @@ class PayloadTest(unittest.TestCase):
                     ota.check_project_id(self.root)
                 (self.root / name).write_text(inputs[name])
 
+    def test_service_contexts(self):
+        paths = {}
+        for name in ("plat", "system_ext", "product", "vendor", "odm"):
+            base = self.root / ("system/system" if name == "plat" else name) / "etc/selinux"
+            base.mkdir(parents=True)
+            paths[name] = base / (name + "_service_contexts")
+            paths[name].write_text("# generated\n")
+        row = "android.hardware.media.c2.IComponentStore/default2 u:object_r:hal_codec2_service:s0\n"
+        paths["plat"].write_text(row)
+        ota.check_service_contexts(self.root)
+        for owner in paths:
+            with self.subTest(owner=owner):
+                paths[owner].write_text((row if owner == "plat" else "") + row)
+                with self.assertRaisesRegex(ValueError, "Duplicate Binder service"):
+                    ota.check_service_contexts(self.root)
+                paths[owner].write_text(row if owner == "plat" else "")
+        paths["plat"].write_text(row.replace("hal_codec2", "hal_audio"))
+        with self.assertRaisesRegex(ValueError, "Codec2 default2"):
+            ota.check_service_contexts(self.root)
+
     def test_bluetooth_profiles(self):
         ota.check_bluetooth_profiles(ota.DEVICE / "product.prop")
         props = self.root / "build.prop"
