@@ -37,6 +37,7 @@ tree does not define a lunch target.
 | `kernel/oneplus/sm8750-modules` | Matching out-of-tree sources, staging and verification |
 | `kernel/oneplus/sm8750-devicetrees` | SM8750 and project 24811 DT sources |
 | `hardware/qcom-caf/{common,bootctrl,thermal,wlan}` | Common product rules, boot control, thermal and Wi-Fi support |
+| `frameworks/opt/net/wifi` | Driver state control through `/dev/wlan` |
 | `device/qcom/{sepolicy,sepolicy_vndr/sm8750}` | Platform and `sun` vendor policy |
 | `vendor/qcom/opensource/{dataservices,power,usb}` | Soong imports and device HALs |
 | `hardware/oneplus` | Optional alert slider key handler and calibration |
@@ -49,6 +50,18 @@ declares it with the same `hal_codec2_service` type, apply the
 under `device/qcom/sepolicy_vndr/sm8750`. Skip it if the platform lacks
 the entry or the vendor copy has already been removed. The service and
 its device manifest stay in place.
+
+On Android 17 r1 and r2, apply the [Wi-Fi stop fix](../patches/frameworks_opt_net_wifi/0001-wifi-stop-before-ready.patch)
+under `frameworks/opt/net/wifi` if the state-only HAL still skips OFF when
+`wlan.driver.status` is unset. A start can be cancelled before the first
+chip configuration publishes that property. The driver expects ON and
+OFF through `/dev/wlan`. The board requests no firmware path change
+for STA, AP or P2P. The generic `/sys/module/wlan/parameters/fwpath` does not
+belong to the Peach v2 module.
+
+Run `build/tests/test_wifi_state.py` with `ANDROID_BUILD_TOP` pointing
+to the platform. It checks cancellation, regular stops and retry after
+failed writes using a simulated control node and property store.
 
 For the QTI Power HAL at `0ff2f721ec01df8ef574e33c781d95eebc3a5feb`,
 review the [Power HAL patches](../patches/vendor_qcom_opensource_power/)

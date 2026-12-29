@@ -50,9 +50,6 @@ on boot
     chown system system /dev/oplus_consumer_ir
     chmod 0660 /dev/oplus_consumer_ir
 
-    # Wi-Fi (WCN7850 / peach_v2)
-    chown wifi wifi /sys/module/wlan/parameters/fwpath
-
 on property:sys.boot_completed=1
     # Apply MGLRU aging tuning (overrides init.target.rc default of 1)
     write /sys/kernel/mm/lru_gen/enabled 0x0003

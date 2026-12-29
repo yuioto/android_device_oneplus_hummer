@@ -1,0 +1,47 @@
+From cceb65d223a8ba1b4c7f6a4c47ed62ae37dfbcc2 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Tue, 29 Dec 2026 20:02:55 +0800
+Subject: [PATCH] wifi: balance a successful state-node ON when startup is
+ cancelled
+
+The AIDL mode controller asks for ON before WifiLegacyHal::start
+publishes wlan.driver.status. A stop before the first chip configuration
+then returns success without writing OFF. The Peach v2 driver misses
+the off notification in that case.
+
+When the platform supplies a control node and the HAL does not insert
+a module, use the local record of a successful ON for cleanup. Clear
+it only after OFF succeeds. Preserve the public readiness query and
+the other driver configurations.
+
+Tested Android 17 ARM64 builds on two diskless guests with a temporary
+control file. Each guest recorded 16 ON and 16 OFF writes after the
+change, compared to 16 ON and zero OFF before it.
+
+Change-Id: I1b0ed231a344e461f9e49cc3c8d8e6c223088e25
+---
+ libwifi_hal/wifi_hal_common.cpp | 9 ++++++---
+ 1 file changed, 6 insertions(+), 3 deletions(-)
+
+diff --git a/libwifi_hal/wifi_hal_common.cpp b/libwifi_hal/wifi_hal_common.cpp
+index 5c956f2..641c446 100644
+--- a/libwifi_hal/wifi_hal_common.cpp
++++ b/libwifi_hal/wifi_hal_common.cpp
+@@ -212,2 +212,6 @@ int wifi_load_driver() {
+ int wifi_unload_driver() {
++#if defined(WIFI_DRIVER_STATE_CTRL_PARAM) && !defined(WIFI_DRIVER_MODULE_PATH)
++  // The first ON can be cancelled before the HAL publishes wlan.driver.status.
++  if (!is_driver_loaded) return 0;
++#else
+   if (!is_wifi_driver_loaded()) {
+@@ -215,2 +219,3 @@ int wifi_unload_driver() {
+   }
++#endif
+ #ifdef WIFI_DRIVER_MODULE_PATH
+@@ -231,5 +236,3 @@ int wifi_unload_driver() {
+ #ifdef WIFI_DRIVER_STATE_CTRL_PARAM
+-  if (is_wifi_driver_loaded()) {
+-    if (wifi_change_driver_state(WIFI_DRIVER_STATE_OFF) < 0) return -1;
+-  }
++  if (wifi_change_driver_state(WIFI_DRIVER_STATE_OFF) < 0) return -1;
+ #endif
