@@ -454,10 +454,36 @@ def check_wifi(root):
             "Missing CNSS daemon")
 
 
+def check_project_id(root):
+    key = "ro.separate.soft"
+    owners = []
+    for name in ("system/system/build.prop", "system_ext/etc/build.prop", "vendor/build.prop",
+                 "odm/etc/build.prop", "product/etc/build.prop"):
+        for line in (root / name).read_text().splitlines():
+            prop, sep, value = line.partition("=")
+            if sep and prop.strip() == key:
+                owners.append((name, value.strip()))
+    require(owners == [("product/etc/build.prop", "24811")],
+            f"Wrong product project ID or owner: {owners}")
+    contexts = root / "system_ext/etc/selinux/system_ext_property_contexts"
+    entries = [line.partition("#")[0].split() for line in contexts.read_text().splitlines()]
+    require([row[1:] for row in entries if row and row[0] == key] ==
+            [["u:object_r:build_prop:s0", "exact", "string"]],
+            f"Missing exact build property context for {key}")
+    nfc = root / "odm/etc/nfc"
+    mappings = (nfc / "nfc_conf_ref").read_text().splitlines()
+    projects = [line.partition("#")[0].partition(":") for line in mappings]
+    require([name.strip() for name, sep, ids in projects if sep and "24811" in ids.split()] ==
+            ["24811"], "Incorrect NFC project mapping")
+    require((nfc / "libnfc-nci.conf_24811").stat().st_size, "Empty NFC project configuration")
+    print("Verified PKR110 project ID, property type and NFC configuration")
+
+
 def check_filesystems(images, host, tmp):
-    for name in ("system", "vendor", "odm", "product"):
+    for name in ("system", "system_ext", "vendor", "odm", "product"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
+    check_project_id(tmp)
     check_vendor.check(tmp, tmp / "system/system")
     check_firmware(tmp / "vendor")
     check_wifi(tmp)

@@ -1,0 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
+
+# Product project ID used by the fingerprint and NFC HALs.
+ro.separate.soft    u:object_r:build_prop:s0 exact string

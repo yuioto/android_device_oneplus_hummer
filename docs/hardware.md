@@ -72,6 +72,17 @@ after extraction. Keep the extracted contents outside source control.
 
 ### Device-specific checks after extraction
 
+- Keep project ID `24811` in product.prop. The fingerprint and NFC
+  services look up `ro.separate.soft`. The exact system_ext context
+  makes this a read-only build property. Verify the project mapping and
+  the matching NFC configuration in the assembled images. Do not start
+  the NFC or biometric services in an alternate phone boot to test this.
+- The platform and QTI Bluetooth HAL both reference
+  `persist.bluetooth.finder.supported`. Leave the decision to the HAL.
+  The dynamic sensor HAL defaults to 1600 ms using
+  `sensors_hal.dynamic_sensor_hal.op_timeout_ms`. Check the property
+  service and ueventd logs with the product policy loaded. A property
+  present in a file can still be rejected during boot.
 - Keep both Peach board files and the regulatory database under
   `/odm/etc/wifi/peach`. CNSS2 selects the board file from the RF
   variant in the Hummer device tree. Check that the early modules
