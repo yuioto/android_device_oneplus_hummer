@@ -2527,8 +2527,10 @@ odm/lib64/vendor.oplus.hardware.touch-V1-ndk.so
 odm/lib64/vendor.oplus.hardware.touch-V2-ndk.so
 odm/lib64/vendor.oplus.hardware.urcc-V1-ndk.so
 vendor/bin/hw/vendor.qti.hardware.perf2-hal-service
+vendor/bin/snapdragon_services
 vendor/bin/thermal-engine-v2
 vendor/etc/init/init_thermal-engine-v2.rc
+vendor/etc/init/snapdragon_services.rc
 vendor/etc/init/vendor.qti.hardware.perf2-hal-service.rc
 vendor/etc/lm/AppClassifierFeature.xml
 vendor/etc/lm/LightningLaunchesFeature.xml
@@ -2555,6 +2557,7 @@ vendor/etc/perf/targetsysnodesconfigs.xml
 vendor/etc/perf/testcommonresourceconfigs.xml
 vendor/etc/perf/testtargetresourceconfigs.xml
 vendor/etc/thermal-engine.conf
+vendor/etc/vintf/manifest/snapdragon_services.xml
 vendor/etc/vintf/manifest/vendor.qti.hardware.perf2.xml
 vendor/lib64/liblmthermallistner.so
 vendor/lib64/libmemperfd.so

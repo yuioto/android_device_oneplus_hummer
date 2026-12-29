@@ -47,6 +47,64 @@ class VendorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "IPower/default"):
             vendor.check_power(self.root, objects)
 
+    def snapdragon(self):
+        package = "vendor.qti.snapdragonServices"
+        instance = f"{package}.ISnapdragonServices/default"
+        etc = self.root / "vendor/etc"
+        manifest = etc / "vintf/manifest/snapdragon_services.xml"
+        rc = etc / "init/snapdragon_services.rc"
+        contexts = etc / "selinux/vendor_service_contexts"
+        for path in (manifest, rc, contexts):
+            path.parent.mkdir(parents=True)
+        manifest.write_text(f'<manifest type="device"><hal format="aidl"><name>{package}</name>'
+                            '<fqname>ISnapdragonServices/default</fqname></hal></manifest>')
+        rc.write_text(f"# Provider\nservice {package} /vendor/bin/snapdragon_services\n"
+                      f"    class hal\n    interface aidl {instance}\n"
+                      "    user system\n    group system  # primary group\n")
+        contexts.write_text(f"{instance} u:object_r:vendor_hal_snapx_service:s0\n")
+        deps = vendor.Dynamic((f"{package}-V1-ndk.so",), (), "")
+        objects = {"vendor/bin/snapdragon_services": deps,
+                   "vendor/bin/hw/vendor.qti.hardware.perf2-hal-service": deps}
+        return objects, manifest, rc, contexts
+
+    def test_perf2_requires_a_provider(self):
+        objects, manifest, _, _ = self.snapdragon()
+        self.assertEqual(vendor.check_snapdragon(self.root, objects), "1")
+        for path in objects:
+            with self.subTest(path=path), self.assertRaisesRegex(ValueError, "missing"):
+                vendor.check_snapdragon(self.root, {k: v for k, v in objects.items() if k != path})
+        client = "vendor/bin/hw/vendor.qti.hardware.perf2-hal-service"
+        qape = vendor.Dynamic(("vendor.qti.snapdragonServices.qape-V1-ndk.so",), (), "")
+        with self.assertRaisesRegex(ValueError, "perf2 client"):
+            vendor.check_snapdragon(self.root, {**objects, client: qape})
+        xml = manifest.read_text()
+        for changed in (xml.replace("/default", "/other"),
+                        xml.replace("<fqname>", "<version>2</version><fqname>")):
+            manifest.write_text(changed)
+            with self.assertRaisesRegex(ValueError, "ISnapdragonServices/default"):
+                vendor.check_snapdragon(self.root, objects)
+        manifest.write_text(xml)
+        duplicate = self.root / "odm/etc/vintf/duplicate.xml"
+        duplicate.parent.mkdir(parents=True)
+        duplicate.write_text(xml)
+        with self.assertRaisesRegex(ValueError, "VINTF versions"):
+            vendor.check_snapdragon(self.root, objects)
+
+    def test_snapdragon_service_identity(self):
+        objects, _, rc, contexts = self.snapdragon()
+        service = rc.read_text()
+        for changed in (service.replace("user system", "user root"), service.replace("/default", "/other"),
+                        service.replace("class hal", "class main"), service + "    disabled\n", service * 2, ""):
+            rc.write_text(changed)
+            with self.subTest(rc=changed), self.assertRaisesRegex(ValueError, "snapdragon_services.rc"):
+                vendor.check_snapdragon(self.root, objects)
+        rc.write_text(service)
+        labels = contexts.read_text()
+        for changed in (labels.replace("snapx", "perf"), labels * 2, ""):
+            contexts.write_text(changed)
+            with self.assertRaisesRegex(ValueError, "service context"):
+                vendor.check_snapdragon(self.root, objects)
+
     def test_transport_for_local_aidl(self):
         path = self.root / "odm/etc/vintf/manifest/nfc.xml"
         path.parent.mkdir(parents=True)
