@@ -15,3 +15,6 @@ genfscon proc /devinfo                                          u:object_r:proc_
 
 # OPLUS display & optical UDFPS LHBM/HBM sysfs
 genfscon sysfs /kernel/oplus_display                            u:object_r:sysfs_oplus_display:s0
+
+# Read-only motor model alongside Qualcomm's haptics attributes
+genfscon sysfs /class/qcom-haptics/vibrator_type                u:object_r:vendor_sysfs_haptics:s0
