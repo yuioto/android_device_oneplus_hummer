@@ -1,0 +1,25 @@
+From e2058e2285d22f8d2d7ef79337ecb4f0bf08a45f Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Tue, 29 Dec 2026 19:04:28 +0800
+Subject: [PATCH] power: declare the Android 17 IPower revision in VINTF
+
+The current android.hardware.power-ndk_shared default links the frozen V7 interface. The service reports version 7 across Binder while its non-updatable device fragment still declares version 6. Match the provider and AOSP power-default.xml so the declaration agrees with the SingleManifestTest version check.
+
+Verified against the Android 17 Hummer compatibility matrices and kernel configuration with check_target_files_vintf.
+---
+ power.xml | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/power.xml b/power.xml
+index 4118ba0..cee20f7 100644
+--- a/power.xml
++++ b/power.xml
+@@ -32,7 +32,7 @@ SPDX-License-Identifier: BSD-3-Clause-Clear
+ <manifest version="1.0" type="device">
+     <hal format="aidl">
+         <name>android.hardware.power</name>
+-        <version>6</version>
++        <version>7</version>
+         <fqname>IPower/default</fqname>
+     </hal>
+ </manifest>

@@ -17,6 +17,49 @@ class VendorTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_power_version_follows_provider(self):
+        name = "vendor/bin/hw/android.hardware.power-service-qti"
+        path = self.root / "vendor/etc/vintf/manifest/power.xml"
+        path.parent.mkdir(parents=True)
+        xml = ('<manifest type="device"><hal format="aidl"><name>android.hardware.power</name>'
+               '<version>7</version><fqname>IPower/default</fqname></hal></manifest>')
+        path.write_text(xml)
+        lib = "android.hardware.power-V7-ndk.so"
+        objects = {name: vendor.Dynamic((lib, "android.hardware.power.stats-V2-ndk.so"), (), "")}
+        self.assertEqual(vendor.check_power(self.root, objects), "7")
+        path.write_text(xml.replace("<fqname>IPower/default</fqname>",
+                                    "<interface><name>IPower</name><instance>default</instance></interface>"))
+        self.assertEqual(vendor.check_power(self.root, objects), "7")
+        with self.assertRaisesRegex(ValueError, "missing"):
+            vendor.check_power(self.root, {})
+        for deps in ((), (lib, "android.hardware.power-V6-ndk.so")):
+            with self.assertRaisesRegex(ValueError, "IPower/default"):
+                vendor.check_power(self.root, {name: vendor.Dynamic(deps, (), "")})
+        for changed in (xml.replace(">7<", ">6<"), xml.replace("/default", "/other"),
+                        xml.replace("<version>7</version>", "")):
+            path.write_text(changed)
+            with self.assertRaisesRegex(ValueError, "IPower/default"):
+                vendor.check_power(self.root, objects)
+        path.write_text(xml)
+        extra = self.root / "odm/etc/vintf/manifest/other.xml"
+        extra.parent.mkdir(parents=True)
+        extra.write_text(xml)
+        with self.assertRaisesRegex(ValueError, "IPower/default"):
+            vendor.check_power(self.root, objects)
+
+    def test_transport_for_local_aidl(self):
+        path = self.root / "odm/etc/vintf/manifest/nfc.xml"
+        path.parent.mkdir(parents=True)
+        xml = ('<manifest type="device"><hal format="aidl"><name>vendor.oplus.hardware.nfc</name>'
+               '<transport>hwbinder</transport><fqname>IOplusNfc/default</fqname></hal></manifest>')
+        path.write_text(xml)
+        with self.assertRaisesRegex(ValueError, "AIDL transport"):
+            list(vendor.aidl_instances(self.root, "odm"))
+        path.write_text(xml.replace("hwbinder", "inet"))
+        self.assertEqual(len(list(vendor.aidl_instances(self.root, "odm"))), 1)
+        path.write_text(xml.replace('format="aidl"', 'format="hidl"'))
+        self.assertEqual(list(vendor.aidl_instances(self.root, "odm")), [])
+
     def test_namespace(self):
         files = {"vendor/lib64/hw/hal.so", "odm/lib64/hw/hal.so", "odm/lib64/app/hal.so",
                  "vendor/lib64/hal.so", "odm/lib64/hal.so", "vendor/lib64/egl/demo.so"}

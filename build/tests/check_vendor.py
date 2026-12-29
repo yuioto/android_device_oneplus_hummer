@@ -163,18 +163,41 @@ def check_audio(root, objects):
     return len(services)
 
 
-def check_services(root):
-    declared = set()
-    for path in (root / "odm/etc/vintf").rglob("*.xml"):
+def aidl_instances(root, partition):
+    for path in (root / partition / "etc/vintf").rglob("*.xml"):
         manifest = ET.parse(path).getroot()
         if manifest.tag != "manifest" or manifest.get("type") != "device":
             continue
         for hal in manifest.findall("./hal[@format='aidl']"):
             package = hal.findtext("name")
-            declared.update(f"{package}.{tag.text}" for tag in hal.findall("fqname"))
+            if hal.findtext("transport") not in (None, "inet"):
+                raise ValueError(f"unsupported AIDL transport for {package} in {path}")
+            for tag in hal.findall("fqname"):
+                yield f"{package}.{tag.text}", hal
             for iface in hal.findall("interface"):
                 name = iface.findtext("name")
-                declared.update(f"{package}.{name}/{tag.text}" for tag in iface.findall("instance"))
+                for instance in iface.findall("instance"):
+                    yield f"{package}.{name}/{instance.text}", hal
+
+
+def check_power(root, objects):
+    service = "vendor/bin/hw/android.hardware.power-service-qti"
+    if service not in objects:
+        raise ValueError(f"missing {service}")
+    linked = [match[1] for dep in objects[service].needed
+              if (match := re.fullmatch(r"android\.hardware\.power-V([1-9]\d*)-ndk\.so", dep))]
+    declared = []
+    for part in ("vendor", "odm"):
+        for name, hal in aidl_instances(root, part):
+            if name == "android.hardware.power.IPower/default":
+                declared.extend([v.text for v in hal.findall("version")] or ["1"])
+    if len(linked) != 1 or declared != linked:
+        raise ValueError(f"IPower/default VINTF versions {declared}, linked QTI AIDL versions {linked}")
+    return linked[0]
+
+
+def check_services(root):
+    declared = {name for name, _ in aidl_instances(root, "odm")}
     contexts = root / "vendor/etc/selinux/vendor_service_contexts"
     labeled = set()
     for line in contexts.read_text().splitlines():
@@ -209,10 +232,12 @@ def check(root, system):
     objects = scan(root)
     check_dependencies(objects, llndk)
     count = check_audio(root, objects)
+    power = check_power(root, objects)
     check_services(root)
     sensors = check_sensors(root, objects)
     print(f"Vendor namespace: {len(objects)} ARM64 ELF files, {count} audio entry points, "
-          f"{len(AUDIO_SERVICES)} ODM audio declarations and labels, {sensors} sensor sub-HALs")
+          f"{len(AUDIO_SERVICES)} ODM audio declarations and labels, {sensors} sensor sub-HALs, "
+          f"IPower/default V{power}")
 
 
 if __name__ == "__main__":
