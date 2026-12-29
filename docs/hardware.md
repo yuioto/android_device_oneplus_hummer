@@ -121,6 +121,13 @@ linker can resolve SoundDose to the platform MelProcessor with a different
 object layout. Check the five providers with the Hummer audio VM test
 after extraction. Keep the extracted contents outside source control.
 
+The stock camera extension XML points to a missing implementation JAR.
+Leave the optional platform proxy in place. To enable camera extensions
+on another product, provide a working Camera2 extension service or OEM
+library and set `ro.camerax.extensions.enabled=true` on that product.
+Check the reported modes with the physical cameras. AOSP's Cuttlefish
+extension samples emulate effects and are unsuitable for this check.
+
 ### Device-specific checks after extraction
 
 - Keep project ID `24811` in product.prop. The fingerprint and NFC
