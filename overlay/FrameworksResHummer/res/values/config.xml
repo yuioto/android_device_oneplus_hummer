@@ -15,7 +15,6 @@
     <!-- 120 Hz LTPO OLED panel (6.78" BOE X2) -->
     <integer name="config_defaultPeakRefreshRate">120</integer>
     <integer name="config_defaultRefreshRate">120</integer>
-    <integer name="config_defaultMinRefreshRate">60</integer>
 
     <!-- Display power decoupling, brightness calibration, & color management -->
     <bool name="config_powerDecoupleAutoSuspendModeFromDisplay">true</bool>
@@ -89,10 +88,7 @@
     <!-- Telephony -->
     <bool name="config_switch_phone_on_voice_reg_state_change">false</bool>
 
-    <!-- Wi-Fi / Bluetooth / NFC -->
-    <bool name="config_wifi_dual_band_support">true</bool>
-    <bool name="config_wifi_background_scan_support">true</bool>
-    <bool name="config_bluetooth_le_peripheral_mode_supported">true</bool>
+    <!-- Navigation, wired audio and power -->
     <bool name="config_showNavigationBar">true</bool>
     <bool name="config_useDevInputEventForAudioJack">true</bool>
     <bool name="config_enableAutoPowerModes">true</bool>
