@@ -80,6 +80,14 @@ Run `build/tests/test_wifi_state.py` with `ANDROID_BUILD_TOP` pointing
 to the platform. It checks cancellation, regular stops and retry after
 failed writes using a simulated control node and property store.
 
+Android 17 reads hardware PNO and 802.11ac hotspot support from
+`com.android.wifi.resources`. The [Wi-Fi overlay](../overlay/WifiResHummer/res/values/config.xml)
+uses the same names and values as the PKR110 Android 17 product. Run
+`build/tests/test_wifi_overlay.py` against the matching Wi-Fi checkout
+when updating the module. Both features still require support from the
+driver and firmware. Verify reconnection with the screen off and actual
+hotspot operation on hardware.
+
 For the QTI Power HAL at `0ff2f721ec01df8ef574e33c781d95eebc3a5feb`,
 review the [Power HAL patches](../patches/vendor_qcom_opensource_power/)
 against `vendor/qcom/opensource/power`. Patch 4 builds on the pause
@@ -199,6 +207,33 @@ extension samples emulate effects and are unsuitable for this check.
   peak at smaller frame sizes. Recheck the block budget and the stock
   XML before changing these points for another firmware version.
 
+## Display policy
+
+Hummer supplies 120 Hz default and peak rates. Android controls the
+minimum rate, content detection and touch timing. Check the final
+`vendor/build.prop` and any product overrides after each vendor update.
+The Android 17 defaults used here allow a 200 ms touch boost. A player
+can temporarily select a higher rate during interaction. Measure the
+physical mode and application frame rate separately, including in
+battery saver.
+
+The AA590 panel can report an internal display port other than zero.
+Confirm the physical display ID and the selected configuration at
+runtime before relying on `display_port_0.xml`. On the framework
+fallback path, verify the brightness curve and timing with the active
+overlays. Do not copy a calibration from a different panel.
+
+If the global resource path in your Android 17 branch leaves all four
+auto-brightness debounce fields at -1, apply the [framework change](../patches/frameworks_base/0001-global-auto-brightness-debounce.patch)
+in `frameworks/base`. This affects primary displays using the global
+fallback. The change reads the existing brightening and darkening
+delays, lets idle mode inherit them when needed and leaves dedicated
+display configurations intact. Run
+`atest DisplayServiceTests:DisplayDeviceConfigTest` on a test system.
+Check the selected configuration and transition times in
+`dumpsys display`, including brief spikes and sustained changes in
+both directions. Longer delays can slow the response outdoors.
+
 ## Kernel and thermal choices
 
 The Android build must pick up [kernel_73.mk](../build/tasks/kernel_73.mk).
@@ -209,6 +244,12 @@ Source builds are the default. For a local cache set
 the variable for a source build. Review layout changes alongside vendor
 ramdisk, recovery and DLKM module ordering. Use the same 7.3 build for
 all of them. Stock 6.6 recovery modules are incompatible.
+
+The Android target files depend on the kernel staging stamp. Regenerate
+`SHA256SUMS` with the distribution whenever a module changes, including
+updates that leave the kernel and device tree images untouched.
+`build/tests/test_kernel_rules.py` checks both Kati paths. Compare the
+actual target files against the new distribution before testing an OTA.
 
 The default Android product uses `KERNEL_73_THERMAL_PROFILE=qcom` for the
 SM8750 QCOM thermal HAL. Set `HUMMER_THERMAL_PROFILE=qcom` when preparing
