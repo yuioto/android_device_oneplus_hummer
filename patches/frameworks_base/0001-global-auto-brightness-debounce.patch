@@ -1,0 +1,102 @@
+From e174c3d96656c9eaf207b56c76c3b1046a60a3d7 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Wed, 30 Dec 2026 09:23:45 +0800
+Subject: [PATCH] display: load auto-brightness debounce on the global resource
+ path
+
+When the primary display has no matching display configuration,
+initFromGlobalXml() constructs the brightness mapping directly. The
+four debounce fields stay at -1 even if the framework resources
+specify transition times. An empty displayConfiguration on the other
+hand reads both values and lets idle mode inherit them.
+
+Share the mapping and debounce step between the two paths. Keep
+explicit display overrides, idle inheritance, stylus configuration
+and ramp selection unchanged. Verify the four values in both existing
+resource tests, including the one that has no device XML.
+
+The host replay of a 100 -> 5000 -> 100 lux trace with readings
+250 ms apart no longer changes the target on the isolated bright
+sample. Actual response time depends on product resources and the
+sensor. Device tests are still pending.
+
+Test: compile the 50 display service sources with the Android 17
+      platform classpath and compare the original 207 classes
+Test: host replay of 216 parameter combinations and the light trace
+---
+ .../server/display/DisplayDeviceConfig.java   | 19 +++++++++----------
+ .../display/DisplayDeviceConfigTest.java      |  9 +++++----
+ 2 files changed, 14 insertions(+), 14 deletions(-)
+
+diff --git a/services/core/java/com/android/server/display/DisplayDeviceConfig.java b/services/core/java/com/android/server/display/DisplayDeviceConfig.java
+index f25b593c2..95573fbeb 100644
+--- a/services/core/java/com/android/server/display/DisplayDeviceConfig.java
++++ b/services/core/java/com/android/server/display/DisplayDeviceConfig.java
+@@ -2076,7 +2076,7 @@ public class DisplayDeviceConfig {
+         mRefreshRateData = RefreshRateData
+                 .loadRefreshRateData(null, mContext.getResources());
+         loadBrightnessChangeThresholdsFromXml();
+-        loadAutoBrightnessConfigsFromConfigXml();
++        loadAutoBrightnessMappingAndDebounce(/* autoBrightness= */ null);
+         loadAutoBrightnessAvailableFromConfigXml();
+         loadRefreshRateSetting(null);
+         loadBrightnessCapForWearBedtimeModeFromConfigXml();
+@@ -2488,13 +2488,7 @@ public class DisplayDeviceConfig {
+
+     private void loadAutoBrightnessConfigValues(DisplayConfiguration config) {
+         final AutoBrightness autoBrightness = config.getAutoBrightness();
+-        loadAutoBrightnessBrighteningLightDebounce(autoBrightness);
+-        loadAutoBrightnessDarkeningLightDebounce(autoBrightness);
+-        // Idle must be called after interactive, since we fall back to it if needed.
+-        loadAutoBrightnessBrighteningLightDebounceIdle(autoBrightness);
+-        loadAutoBrightnessDarkeningLightDebounceIdle(autoBrightness);
+-        mDisplayBrightnessMapping = new DisplayBrightnessMappingConfig(mContext, mFlags,
+-                autoBrightness, getBacklightToBrightnessSpline());
++        loadAutoBrightnessMappingAndDebounce(autoBrightness);
+         loadIdleStylusTimeoutMillis(autoBrightness);
+         loadEnableAutoBrightness(autoBrightness);
+         if (Flags.smartAdaptiveBrightness()) {
+@@ -2885,9 +2879,14 @@ public class DisplayDeviceConfig {
+         mBrightnessRampSlowDecrease = mBrightnessRampSlowIncrease;
+     }
+
+-    private void loadAutoBrightnessConfigsFromConfigXml() {
++    private void loadAutoBrightnessMappingAndDebounce(@Nullable AutoBrightness autoBrightness) {
++        loadAutoBrightnessBrighteningLightDebounce(autoBrightness);
++        loadAutoBrightnessDarkeningLightDebounce(autoBrightness);
++        // Idle must be called after interactive, since we fall back to it if needed.
++        loadAutoBrightnessBrighteningLightDebounceIdle(autoBrightness);
++        loadAutoBrightnessDarkeningLightDebounceIdle(autoBrightness);
+         mDisplayBrightnessMapping = new DisplayBrightnessMappingConfig(mContext, mFlags,
+-                /* autoBrightnessConfig= */ null, getBacklightToBrightnessSpline());
++                autoBrightness, getBacklightToBrightnessSpline());
+     }
+
+     private void loadBrightnessChangeThresholdsFromXml() {
+diff --git a/services/tests/displayservicetests/src/com/android/server/display/DisplayDeviceConfigTest.java b/services/tests/displayservicetests/src/com/android/server/display/DisplayDeviceConfigTest.java
+index b36ccf133..a71cf22fe 100644
+--- a/services/tests/displayservicetests/src/com/android/server/display/DisplayDeviceConfigTest.java
++++ b/services/tests/displayservicetests/src/com/android/server/display/DisplayDeviceConfigTest.java
+@@ -439,10 +439,6 @@ public final class DisplayDeviceConfigTest {
+
+         // We should fall back to the config resource
+         verifyConfigValuesFromConfigResource();
+-        assertEquals(3000, mDisplayDeviceConfig.getAutoBrightnessBrighteningLightDebounce());
+-        assertEquals(4000, mDisplayDeviceConfig.getAutoBrightnessDarkeningLightDebounce());
+-        assertEquals(3000, mDisplayDeviceConfig.getAutoBrightnessBrighteningLightDebounceIdle());
+-        assertEquals(4000, mDisplayDeviceConfig.getAutoBrightnessDarkeningLightDebounceIdle());
+     }
+
+     @Test
+@@ -783,6 +779,11 @@ public final class DisplayDeviceConfigTest {
+                 new float[]{brightnessIntToFloat(50), brightnessIntToFloat(100),
+                         brightnessIntToFloat(150)}, SMALL_DELTA);
+
++        assertEquals(3000, mDisplayDeviceConfig.getAutoBrightnessBrighteningLightDebounce());
++        assertEquals(4000, mDisplayDeviceConfig.getAutoBrightnessDarkeningLightDebounce());
++        assertEquals(3000, mDisplayDeviceConfig.getAutoBrightnessBrighteningLightDebounceIdle());
++        assertEquals(4000, mDisplayDeviceConfig.getAutoBrightnessDarkeningLightDebounceIdle());
++
+         HysteresisLevels ambientHysteresis = mDisplayDeviceConfig.getAmbientBrightnessHysteresis();
+         HysteresisLevels ambientIdleHysteresis =
+                 mDisplayDeviceConfig.getAmbientBrightnessIdleHysteresis();
