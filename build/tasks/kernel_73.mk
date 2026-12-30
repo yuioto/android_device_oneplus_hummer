@@ -130,6 +130,11 @@ $(INSTALLED_FILES_FILE_SYSTEM_DLKM) $(INSTALLED_FILES_FILE_VENDOR_DLKM): $(KERNE
 $(INSTALLED_SYSTEM_DLKMIMAGE_TARGET) $(INSTALLED_VENDOR_DLKMIMAGE_TARGET): $(KERNEL_73_STAMP)
 $(system_dlkmimage_intermediates)/staging_dir.stamp $(vendor_dlkmimage_intermediates)/staging_dir.stamp: $(KERNEL_73_STAMP)
 
+# target_files copies the module trees even when the kernel and DT timestamps are unchanged.
+ifdef BUILT_TARGET_FILES_DIR
+$(BUILT_TARGET_FILES_DIR): $(KERNEL_73_STAMP)
+endif
+
 .PHONY: kernel_73
 kernel_73: $(KERNEL_73_STAMP) $(INSTALLED_KERNEL_TARGET) $(INSTALLED_DTBIMAGE_TARGET) $(INSTALLED_DTBOIMAGE_TARGET)
 
