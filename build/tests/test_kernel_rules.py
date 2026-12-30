@@ -63,6 +63,9 @@ class KernelRules(unittest.TestCase):
             stamp = out / "obj/KERNEL_73_BUILD/kernel_73.stamp"
             lines = ninja.read_text().splitlines()
             edge, = (line for line in lines if line.startswith(f"build {stamp} | "))
+            if output == "target_files.zip.list":
+                package, = (line for line in lines if line.startswith(f"build {target}: "))
+                self.assertIn(str(stamp), package.partition(" || ")[0].split())
             outputs, inputs = edge.split(": ", 1)
             start = lines.index("rule " + inputs.split()[0])
             rule = []
@@ -90,6 +93,16 @@ class KernelRules(unittest.TestCase):
             for cache in ("", "local-dist"):
                 with self.subTest(output=output, cache=cache):
                     self.graph(cache=cache, output=output)
+
+    def test_target_files_wait_for_staged_modules(self):
+        packaging = r"""
+BUILT_TARGET_FILES_DIR := $(OUT)/target_files.zip.list
+$(BUILT_TARGET_FILES_DIR): $(OUT)/obj/KERNEL_73_BUILD/dist/dtbo.img
+	touch $@
+"""
+        for cache in ("", "local-dist"):
+            with self.subTest(cache=cache):
+                self.graph(cache=cache, extra=packaging, output="target_files.zip.list")
 
     def test_source(self):
         inputs, commands = self.graph()
