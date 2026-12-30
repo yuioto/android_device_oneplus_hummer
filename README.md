@@ -67,13 +67,16 @@ git -C hardware/qcom-caf/common apply "$patchdir"/hardware_qcom-caf_common/*.pat
 git -C system/sepolicy apply "$patchdir"/system_sepolicy/*.patch
 git -C vendor/yaap apply "$patchdir"/vendor_yaap/*.patch
 git -C device/qcom/sepolicy_vndr/sm8750 apply "$patchdir"/device_qcom_sepolicy_vndr_sm8750/*.patch
+git -C frameworks/opt/net/wifi apply "$patchdir"/frameworks_opt_net_wifi/*.patch
+git -C frameworks/base apply "$patchdir"/frameworks_base/*.patch
 git -C hardware/interfaces apply "$patchdir"/hardware_interfaces/*.patch
 git -C vendor/qcom/opensource/power apply "$patchdir"/vendor_qcom_opensource_power/*.patch
 ```
 
-The last two changes select one matching pair of Bluetooth LE Audio
-schemas and update the QTI Power HAL's hint sessions. Check the source
-revisions and validation steps in [hardware notes](docs/hardware.md).
+Check the source revisions and validation steps in
+[hardware notes](docs/hardware.md). The common patches cover Wi-Fi
+stop handling, auto-brightness timing, Bluetooth LE Audio schemas
+and QTI Power HAL hint sessions.
 
 3. On memory-limited hosts, the following optional patches stream Ninja and Android.mk output and let the Go runtime settings reach Soong. They affect host tools only. The example was tested with about 27 GiB RAM and disk-backed swap. Go's memory limit is a soft target. Keep headroom for the desktop, filesystem cache and other build processes.
 
@@ -111,9 +114,11 @@ bash "$tests/check_modprobe.sh" "$ANDROID_PRODUCT_OUT"
 bash "$tests/check_boot_init.sh"
 bash "$tests/check_kernel_vintf.sh"
 bash "$tests/check_display.sh"
-python3 -B "$tests/test_boot_fixups.py"
-python3 -B "$tests/test_cpu_policy.py"
-python3 -B "$tests/test_ota.py"
+export TEST_KERNEL_DIST="$ANDROID_PRODUCT_OUT/obj/KERNEL_73_BUILD/dist"
+export TEST_THERMAL_PROFILE=qcom
+export KERNEL_OPENSSL="$PWD/prebuilts/build-tools/linux-x86/bin/openssl"
+python3 -B -m unittest discover -s "$tests" -p 'test_*.py'
+python3 -B "$tests/check_vendor.py" "$ANDROID_PRODUCT_OUT"
 packages=("$ANDROID_PRODUCT_OUT"/YAAP-*.zip)
 [[ ${#packages[@]} == 1 && -f ${packages[0]} ]] || exit 1
 target="$ANDROID_PRODUCT_OUT/obj/PACKAGING/target_files_intermediates/yaap_hummer-target_files"
@@ -132,4 +137,4 @@ For an existing checkout, rerun the extraction step when the device's blob list 
 ## Status
 
 - **Build coverage** includes the full YAAP `seventeen` (`android-17.0.0_r1` / `cp2a`) A/B OTA package (`boot`, `dtbo`, `init_boot`, `vendor_boot`, `recovery`, `system`, `system_dlkm`, `system_ext`, `product`, `vendor`, `vendor_dlkm`, `odm`, `vbmeta*`, plus 30 matched stock A/B firmware partitions). Checks cover VINTF, SEPolicy (`sepolicy_neverallows`, `sepolicy_test`, `treble_sepolicy_tests`, 120/120 vendor/odm HALs labeled), `host_init_verifier`, and ELF dependency checks.
-- **Device configuration** includes curated stock `vendor`/`odm`/`product` properties, complete SM8750 `ueventd.rc` (incl. `firmware_directories`), `/vendor/etc/init/init.hummer.rc`, BOE X2 `AA590_P_3_A0020` `DisplayDeviceConfig` + HBM calibration, optical UDFPS `UdfpsExtension` (`0x41000033` / `0x41000005`), Alert Slider `KeyHandler` + `tri-state-key-calibrate`, and native SM8750 + OPLUS ODM SEPolicy. Real-device boot and peripheral regression will proceed once bootloader unlock is available.
+- **Device configuration** includes curated stock `vendor`/`odm`/`product` properties, complete SM8750 `ueventd.rc` (incl. `firmware_directories`), `/vendor/etc/init/init.hummer.rc`, a port-zero display profile and framework brightness resources, optical UDFPS `UdfpsExtension` (`0x41000033` / `0x41000005`), Alert Slider `KeyHandler` + `tri-state-key-calibrate`, and native SM8750 + OPLUS ODM SEPolicy. The earlier RAM diagnostic tested a limited module set. Repeat device checks when the boot drivers change. See [common hardware checks](docs/hardware.md) for refresh policy, Wi-Fi resources and kernel cache updates.
