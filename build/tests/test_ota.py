@@ -229,6 +229,37 @@ class PayloadTest(unittest.TestCase):
                     ota.check_project_id(self.root)
                 (self.root / name).write_text(inputs[name])
 
+    def test_charger_overheat(self):
+        resources = self.root / "etc/res"
+        icon = resources / "images/default/charger/battery_overheat.png"
+        icon.parent.mkdir(parents=True)
+        with self.assertRaisesRegex(ValueError, "Missing charger overheat icon"):
+            ota.check_charger_overheat(self.root)
+        png = (ota.ANDROID / "system/core/healthd/images/battery_overheat.png").read_bytes()
+        icon.write_bytes(png)
+        ota.check_charger_overheat(self.root)
+        desc = resources / "values/charger/animation.txt"
+        desc.parent.mkdir(parents=True)
+        animation = "animation: 3 1 charger/battery_scale\nframe: 300 0 100\n"
+        desc.write_text(animation + "# overheat: ignored\nfail: charger/battery_fail\n")
+        ota.check_charger_overheat(self.root)
+
+        desc.write_text(animation + "overheat: old\n  overheat:  charger/warm\n")
+        with self.assertRaisesRegex(ValueError, "Missing charger overheat icon charger/warm"):
+            ota.check_charger_overheat(self.root)
+        custom = resources / "images/charger/warm.png"
+        custom.parent.mkdir()
+        custom.write_bytes(png)
+        ota.check_charger_overheat(self.root)
+        for bad in (b"", png[:32], png[:33], png[:-1], png[:16] + bytes(4) + png[20:],
+                    png[:25] + b"\x06" + png[26:]):
+            custom.write_bytes(bad)
+            with self.assertRaisesRegex(ValueError, "PNG"):
+                ota.check_charger_overheat(self.root)
+        desc.write_text(animation + "overheat: ../other\n")
+        with self.assertRaisesRegex(ValueError, "Invalid overheat icon path"):
+            ota.check_charger_overheat(self.root)
+
     def test_power_supply_labels(self):
         policy = self.root / "etc/selinux/vendor_sepolicy.cil"
         policy.parent.mkdir(parents=True)

@@ -1,0 +1,77 @@
+From 22bb67f25124dd1cbc9510eb39741e839fa56486 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Fri, 1 Jan 2027 01:01:53 +0800
+Subject: [PATCH] minui: Keep expanded palette rows in RGB when a PNG has tRNS
+
+libpng expands palette transparency together with the color table.
+PngHandler reports three channels for these images, so the display
+conversion consumes the alpha byte of one pixel as the first color
+of the next. This corrupts the Android 17 overheat icon in the
+vendor charging UI.
+
+Strip the extra alpha channel while libpng expands the palette.
+Keep RGB and grayscale decoding unchanged. Exercise the decoded
+stride and pixel values with a two-entry palette in the resource
+unit tests.
+
+Test: ResourcesTest.palette_transparency_keeps_rgb_stride
+Test: VKMS charger guest with the AOSP warning icon at 55.0 C and
+      a normal animation at 54.9 C on both Hummer kernel builds
+---
+ minui/resources.cpp           |  6 ++----
+ tests/unit/resources_test.cpp | 24 ++++++++++++++++++++++++
+ 2 files changed, 26 insertions(+), 4 deletions(-)
+
+diff --git a/minui/resources.cpp b/minui/resources.cpp
+index ce157219..1250a850 100644
+--- a/minui/resources.cpp
++++ b/minui/resources.cpp
+@@ -119,11 +119,9 @@ PngHandler::PngHandler(const std::string& name) {
+     // 1-, 2-, 4-, or 8-bit gray images: expand to 8-bit gray.
+     png_set_expand_gray_1_2_4_to_8(png_ptr_);
+   } else if (bit_depth_ <= 8 && channels_ == 1 && color_type_ == PNG_COLOR_TYPE_PALETTE) {
+-    // paletted images: expand to 8-bit RGB.  Note that we DON'T
+-    // currently expand the tRNS chunk (if any) to an alpha
+-    // channel, because minui doesn't support alpha channels in
+-    // general.
++    // Palette expansion also expands tRNS. Keep the three-byte RGB row layout.
+     png_set_palette_to_rgb(png_ptr_);
++    png_set_strip_alpha(png_ptr_);
+     channels_ = 3;
+   } else {
+     fprintf(stderr, "minui doesn't support PNG depth %d channels %d color_type %d\n", bit_depth_,
+diff --git a/tests/unit/resources_test.cpp b/tests/unit/resources_test.cpp
+index 30274430..786c2eab 100644
+--- a/tests/unit/resources_test.cpp
++++ b/tests/unit/resources_test.cpp
+@@ -71,6 +71,30 @@ static std::vector<std::string> add_files() {
+   return files;
+ }
+
++TEST(ResourcesTest, palette_transparency_keeps_rgb_stride) {
++  TemporaryFile file;
++  ASSERT_NE(-1, file.fd);
++  png_image image{};
++  image.version = PNG_IMAGE_VERSION;
++  image.width = 2;
++  image.height = 1;
++  image.format = PNG_FORMAT_RGBA_COLORMAP;
++  image.colormap_entries = 2;
++  const png_byte pixels[] = { 0, 1 };
++  const png_byte palette[] = { 0, 0, 0, 0, 19, 83, 157, 255 };
++  ASSERT_NE(0, png_image_write_to_file(&image, file.path, 0, pixels, 0, palette));
++
++  PngHandler png(file.path);
++  ASSERT_TRUE(png);
++  ASSERT_NE(0u, png_get_valid(png.png_ptr(), png.info_ptr(), PNG_INFO_tRNS));
++  png_read_update_info(png.png_ptr(), png.info_ptr());
++  ASSERT_EQ(3, png.channels());
++  ASSERT_EQ(6u, png_get_rowbytes(png.png_ptr(), png.info_ptr()));
++  std::vector<png_byte> row(6);
++  png_read_row(png.png_ptr(), row.data(), nullptr);
++  EXPECT_EQ((std::vector<png_byte>{ 0, 0, 0, 19, 83, 157 }), row);
++}
++
+ TEST(ResourcesTest, res_create_multi_display_surface) {
+   GRSurface** frames;
+   int frame_count;
