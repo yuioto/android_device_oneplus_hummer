@@ -1,0 +1,6 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+set_prop(vendor_thermal-engine, vendor_hummer_thermal_engine_prop)

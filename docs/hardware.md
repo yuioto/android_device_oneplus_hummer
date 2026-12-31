@@ -272,6 +272,14 @@ switching profiles. The Health implementation expects Oplus charger v2
 battery current in discharge-positive mA and exports charge-positive µA.
 Recheck that assumption when changing the fuel gauge or power driver.
 
+On Android, check both the Thermal HAL and the vendor engine. When
+`sys.boot_completed` becomes 1, `init_thermal-engine-v2.rc` resets
+`vendor.thermal-engine.completed` to 0 and restarts the engine. Expect
+the engine to publish 1 after initialization. The OTA check verifies
+the exact boolean property label. A successful `IThermal` lookup alone
+does not show whether the engine finished or whether either CPU cluster
+has actually throttled.
+
 ## Optional AOSP IMS media trial
 
 The default product does not install the AOSP IMS trial services. For an
