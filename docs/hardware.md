@@ -277,6 +277,12 @@ After a cold boot, check that `batteryPresent`, capacity and current agree
 with sysfs on the first update after registration. Recheck the paths and
 current units when changing the fuel gauge or power driver.
 
+The battery and USB power supply are children of the Oplus MMS gauge and
+wired topics. The [device labels](../sepolicy/vendor/genfs_contexts) use
+the Sun supply types and keep each wakeup subtree separate. Check both
+resolved paths when changing DT or switching charger drivers. The OTA
+test checks the four labels in the packaged vendor policy.
+
 On Android, check both the Thermal HAL and the vendor engine. When
 `sys.boot_completed` becomes 1, `init_thermal-engine-v2.rc` resets
 `vendor.thermal-engine.completed` to 0 and restarts the engine. Expect
