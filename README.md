@@ -136,16 +136,23 @@ export TEST_THERMAL_PROFILE=qcom
 export KERNEL_OPENSSL="$PWD/prebuilts/build-tools/linux-x86/bin/openssl"
 python3 -B -m unittest discover -s "$tests" -p 'test_*.py'
 python3 -B "$tests/check_vendor.py" "$ANDROID_PRODUCT_OUT"
-packages=("$ANDROID_PRODUCT_OUT"/YAAP-*.zip)
-[[ ${#packages[@]} == 1 && -f ${packages[0]} ]] || exit 1
-target="$ANDROID_PRODUCT_OUT/obj/PACKAGING/target_files_intermediates/yaap_hummer-target_files"
-cert=$(sed -n 's/^default_system_dev_certificate=//p' "$target/META/misc_info.txt")
-[[ -n "$cert" && -f "$cert.x509.pem" ]] || exit 1
-"$ANDROID_HOST_OUT/bin/check_ota_package_signature" "$cert.x509.pem" "${packages[0]}" || exit 1
-python3 -B "$tests/check_ota.py" --readback "${packages[0]}"
+(
+    set -euo pipefail
+    target="$ANDROID_PRODUCT_OUT/obj/PACKAGING/target_files_intermediates/yaap_hummer-target_files"
+    mapfile -t versions < <(sed -n 's/^ro\.yaap\.version=//p' "$target/SYSTEM/build.prop")
+    [[ ${#versions[@]} == 1 ]] || exit 1
+    version=${versions[0]}
+    [[ $version =~ ^[[:alnum:]_.+-]+$ ]] || exit 1
+    package="$ANDROID_PRODUCT_OUT/YAAP-$version.zip"
+    [[ -f "$package" ]] || exit 1
+    cert=$(sed -n 's/^default_system_dev_certificate=//p' "$target/META/misc_info.txt")
+    [[ -n "$cert" && -f "$cert.x509.pem" ]] || exit 1
+    "$ANDROID_HOST_OUT/bin/check_ota_package_signature" "$cert.x509.pem" "$package" || exit 1
+    python3 -B "$tests/check_ota.py" --target-files "$target" --readback "$package"
+)
 ```
 
-The CPU replay uses qemu-aarch64 and the Android shell from this build. The signature command verifies the package and its update payload with the local development certificate. The package check expects a full local A/B OTA and matching unzipped target files. Run it before starting another build. It checks the payload and firmware against the build inputs, unpacks the boot images and EROFS module partitions, and verifies the installed process group and Sun CPU policies. It also checks the mmd feature flag, boot triggers, zram module order and compression backend against the settings in `device.mk`. Adjust the settings there when tuning a build. The optional `--readback` step reconstructs every partition from the payload with AOSP's single-threaded extractor. Allow space for a second set of images in the output tree.
+The CPU replay uses qemu-aarch64 and the Android shell from this build. The package name comes from `ro.yaap.version` in the target files, so earlier builds can stay in the product directory. The signature command verifies the package and its update payload with the local development certificate. The package check expects a full local A/B OTA and matching unzipped target files. Run it before starting another build. It checks the payload and firmware against the build inputs, unpacks the boot images and EROFS module partitions, and verifies the installed process group and Sun CPU policies. It also checks the mmd feature flag, boot triggers, zram module order and compression backend against the settings in `device.mk`. Adjust the settings there when tuning a build. The optional `--readback` step reconstructs every partition from the payload with AOSP's single-threaded extractor. Allow space for a second set of images in the output tree.
 
 AVB follows the platform defaults for each variant. The check rejects nonzero top-level flags in user and userdebug packages and verifies the descriptor chain against the keys carried in the images. Local development builds use test keys. AVB consistency alone establishes neither OEM trust nor suitability for installation.
 
