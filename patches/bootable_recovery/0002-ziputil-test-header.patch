@@ -1,0 +1,25 @@
+From 98c3447c527463955fcdd08b7031d1cf46ff1659 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Fri, 1 Jan 2027 01:45:43 +0800
+Subject: [PATCH] recovery: Use the lowercase otautil header in ZipUtilTest
+
+The edify restoration switched otautil headers to lowercase but
+left this test using the old spelling. The recovery unit test
+target fails during compilation on a case-sensitive file system.
+
+Use the same public header as zip_test.cpp. Keep all five tests
+and their test data unchanged.
+
+Fixes: d70faf52c2c0 ("Bring back file-based OTA edify functions")
+Test: Replayed the Soong arm64 compile on both sides. The original
+      fails with a missing header and the corrected file compiles.
+
+diff --git a/tests/unit/ziputil_test.cpp b/tests/unit/ziputil_test.cpp
+index 14e54169..6b6c45e5 100644
+--- a/tests/unit/ziputil_test.cpp
++++ b/tests/unit/ziputil_test.cpp
+@@ -25,3 +25,3 @@
+ #include <gtest/gtest.h>
+-#include <otautil/ZipUtil.h>
++#include <otautil/ziputil.h>
+ #include <ziparchive/zip_archive.h>

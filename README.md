@@ -83,6 +83,11 @@ QTI Power HAL hint sessions and the charger warning icon in minui.
 Run `ResourcesTest.palette_transparency_keeps_rgb_stride` from
 `recovery_unit_test` to verify the decoder after a recovery update.
 
+The [ZIP test header fix](patches/bootable_recovery/0002-ziputil-test-header.patch)
+is specific to the edify tests restored in YAAP recovery by `d70faf52`.
+Skip it if `tests/unit/ziputil_test.cpp` is absent or already includes
+`<otautil/ziputil.h>`. Run `ZipUtilTest.*` after updating that test.
+
 YAAP reads the gauge again for lock screen charging information.
 The Oplus gauge reports milliamps, so [BoardConfigRom.mk](BoardConfigRom.mk)
 sets `TARGET_CHARGE_RATE_MULTIPLIER` to 1000. Use the
