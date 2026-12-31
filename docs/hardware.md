@@ -270,7 +270,12 @@ a standalone dist for this product. The standalone kernel also has a
 `board` profile. Verify the policy requested by the product before
 switching profiles. The Health implementation expects Oplus charger v2
 battery current in discharge-positive mA and exports charge-positive µA.
-Recheck that assumption when changing the fuel gauge or power driver.
+The gauge can register `battery` after the Health service starts. The
+device specifies the supported paths in [HummerBattery.h](../health/HummerBattery.h)
+and keeps the Android polling intervals in both normal and charger mode.
+After a cold boot, check that `batteryPresent`, capacity and current agree
+with sysfs on the first update after registration. Recheck the paths and
+current units when changing the fuel gauge or power driver.
 
 On Android, check both the Thermal HAL and the vendor engine. When
 `sys.boot_completed` becomes 1, `init_thermal-engine-v2.rc` resets

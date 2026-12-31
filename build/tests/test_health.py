@@ -9,9 +9,21 @@ DEVICE = Path(__file__).resolve().parents[2]
 HEALTH = DEVICE / "health"
 SERVICE = "android.hardware.health-service.hummer"
 
+UTILS = r"""
+#pragma once
+struct healthd_config {
+    int periodic_chores_interval_fast;
+    int periodic_chores_interval_slow;
+};
+namespace android::hardware::health {
+inline void InitHealthdConfig(healthd_config* config) { *config = {75, 450}; }
+}
+"""
+
 BASE = r"""
 #pragma once
 #include <cstdint>
+#include <health/utils.h>
 
 namespace ndk {
 struct ScopedAStatus {
@@ -22,6 +34,7 @@ struct ScopedAStatus {
 }
 
 namespace aidl::android::hardware::health {
+struct HalHealthLoop {};
 struct IHealth {
     enum { STATUS_UNKNOWN = 3 };
 };
@@ -40,7 +53,9 @@ class Health {
   public:
     int32_t raw = 0;
     int error = 0;
+    healthd_config monitor{-1, -1};
     virtual ~Health() = default;
+    virtual void OnInit(HalHealthLoop*, healthd_config* config) { *config = monitor; }
     virtual ndk::ScopedAStatus getCurrentNowMicroamps(int32_t* out) {
         *out = error ? 0 : raw;
         return {error};
@@ -69,6 +84,16 @@ using namespace aidl::android::hardware::health;
 int main() {
     HummerHealth service;
     Health& base = service;
+    healthd_config loop{};
+    base.OnInit(nullptr, &loop);
+    assert(loop.periodic_chores_interval_fast == 75 && loop.periodic_chores_interval_slow == 450);
+    base.monitor = {30, 900};
+    base.OnInit(nullptr, &loop);
+    assert(loop.periodic_chores_interval_fast == 30 && loop.periodic_chores_interval_slow == 900);
+    base.monitor = {30, -1};
+    base.OnInit(nullptr, &loop);
+    assert(loop.periodic_chores_interval_fast == 30 && loop.periodic_chores_interval_slow == -1);
+
     int32_t out = 0;
     for (int i = -32768; i <= 32767; ++i) {
         base.raw = i;
@@ -110,6 +135,8 @@ class BatteryTest(unittest.TestCase):
     def test_current(self):
         with tempfile.TemporaryDirectory() as directory:
             tmp = Path(directory)
+            (tmp / "health").mkdir()
+            (tmp / "health/utils.h").write_text(UTILS)
             (tmp / "health-impl").mkdir()
             (tmp / "health-impl/Health.h").write_text(BASE)
             (tmp / "test.cpp").write_text(TEST)
