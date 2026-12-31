@@ -23,6 +23,9 @@
     <bool name="config_dozeAlwaysOnEnabled">false</bool>
     <bool name="config_displayBlanksAfterDoze">false</bool>
     <bool name="config_setColorTransformAccelerated">true</bool>
+    <integer-array name="config_availableColorModes">
+        <item>0</item>
+    </integer-array>
     <bool name="config_automatic_brightness_available">true</bool>
 
     <!-- BOE X2 AA590_P_3_A0020 fallback brightness curve (1..3515 normal / 4094 HBM) -->
