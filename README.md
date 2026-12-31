@@ -64,6 +64,7 @@ This repository separates hardware enablement from ROM-specific glue using two s
 umask 022
 patchdir="$PWD/device/oneplus/hummer/patches"
 git -C hardware/qcom-caf/common apply "$patchdir"/hardware_qcom-caf_common/*.patch
+git -C bootable/recovery apply "$patchdir"/bootable_recovery/*.patch
 git -C system/core apply "$patchdir"/system_core/*.patch
 git -C system/sepolicy apply "$patchdir"/system_sepolicy/*.patch
 git -C vendor/yaap apply "$patchdir"/vendor_yaap/*.patch
@@ -77,8 +78,10 @@ git -C vendor/qcom/opensource/power apply "$patchdir"/vendor_qcom_opensource_pow
 
 Check the source revisions and validation steps in
 [hardware notes](docs/hardware.md). The common patches cover Wi-Fi
-stop handling, auto-brightness timing, Bluetooth LE Audio schemas
-and QTI Power HAL hint sessions.
+stop handling, auto-brightness timing, Bluetooth LE Audio schemas,
+QTI Power HAL hint sessions and the charger warning icon in minui.
+Run `ResourcesTest.palette_transparency_keeps_rgb_stride` from
+`recovery_unit_test` to verify the decoder after a recovery update.
 
 YAAP reads the gauge again for lock screen charging information.
 The Oplus gauge reports milliamps, so [BoardConfigRom.mk](BoardConfigRom.mk)
