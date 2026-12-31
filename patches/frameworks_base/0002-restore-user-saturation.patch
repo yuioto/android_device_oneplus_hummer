@@ -1,0 +1,118 @@
+From 9ac3b7634b97fbce13643951639fd9dd2b23cb5e Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Wed, 30 Dec 2026 09:39:21 +0800
+Subject: [PATCH] display: initialize the user saturation matrix before
+ restoring a level
+
+An initial non-neutral user level populates the upper 3x3 block
+but leaves the homogeneous coordinate zero. DisplayTransformManager
+multiplies this matrix on the right of the inversion matrix, dropping
+the translation needed for luminance inversion.
+
+Initialize the matrix on every update as GlobalSaturationTintController
+already does. Keep all RGB weights, activation rules and limits. Verify
+that restoring a setting directly matches applying it after neutral,
+and fix the existing global controller test's stale final coordinate.
+
+Test: JUnit host replay with Android Matrix and service stand-ins
+Test: recompile the 50 display service sources in the original javac
+      response file and verify only the user controller class changes
+---
+ .../color/UserSaturationTintController.java   |  2 +-
+ .../GlobalSaturationTintControllerTest.java   |  2 +-
+ .../UserSaturationTintControllerTest.java     | 58 +++++++++++++++++++
+ 3 files changed, 60 insertions(+), 2 deletions(-)
+ create mode 100644 services/tests/displayservicetests/src/com/android/server/display/color/UserSaturationTintControllerTest.java
+
+diff --git a/services/core/java/com/android/server/display/color/UserSaturationTintController.java b/services/core/java/com/android/server/display/color/UserSaturationTintController.java
+index e1c257a8c..8a8d05035 100644
+--- a/services/core/java/com/android/server/display/color/UserSaturationTintController.java
++++ b/services/core/java/com/android/server/display/color/UserSaturationTintController.java
+@@ -48,9 +48,9 @@ final class UserSaturationTintController extends TintController {
+         }
+         Slog.d(TAG, "Setting saturation level: " + saturationLevel);
+
++        Matrix.setIdentityM(mMatrix, 0);
+         if (saturationLevel == 100) {
+             setActivated(false);
+-            Matrix.setIdentityM(mMatrix, 0);
+         } else {
+             setActivated(true);
+             float saturation = saturationLevel * 0.01f;
+diff --git a/services/tests/displayservicetests/src/com/android/server/display/color/GlobalSaturationTintControllerTest.java b/services/tests/displayservicetests/src/com/android/server/display/color/GlobalSaturationTintControllerTest.java
+index 4f0cb324f..a843b9f35 100644
+--- a/services/tests/displayservicetests/src/com/android/server/display/color/GlobalSaturationTintControllerTest.java
++++ b/services/tests/displayservicetests/src/com/android/server/display/color/GlobalSaturationTintControllerTest.java
+@@ -35,7 +35,7 @@ public class GlobalSaturationTintControllerTest {
+         assertThat(tintController.getMatrix()).usingTolerance(0.00001f)
+                 .containsExactly(
+                         0.6155f, 0.1155f, 0.1155f, 0.0f, 0.3575f, 0.85749996f, 0.3575f,
+-                        0.0f, 0.036f, 0.036f, 0.536f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f)
++                        0.0f, 0.036f, 0.036f, 0.536f, 0.0f, 0.0f, 0.0f, 0.0f, 1.0f)
+                 .inOrder();
+     }
+
+diff --git a/services/tests/displayservicetests/src/com/android/server/display/color/UserSaturationTintControllerTest.java b/services/tests/displayservicetests/src/com/android/server/display/color/UserSaturationTintControllerTest.java
+new file mode 100644
+index 000000000..7ed08e709
+--- /dev/null
++++ b/services/tests/displayservicetests/src/com/android/server/display/color/UserSaturationTintControllerTest.java
+@@ -0,0 +1,58 @@
++/*
++ * Copyright (C) 2019 The Android Open Source Project
++ *
++ * Licensed under the Apache License, Version 2.0 (the "License");
++ * you may not use this file except in compliance with the License.
++ * You may obtain a copy of the License at
++ *
++ *      http://www.apache.org/licenses/LICENSE-2.0
++ *
++ * Unless required by applicable law or agreed to in writing, software
++ * distributed under the License is distributed on an "AS IS" BASIS,
++ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
++ * See the License for the specific language governing permissions and
++ * limitations under the License.
++ */
++
++package com.android.server.display.color;
++
++import static com.google.common.truth.Truth.assertThat;
++
++import android.opengl.Matrix;
++
++import androidx.test.runner.AndroidJUnit4;
++
++import org.junit.Test;
++import org.junit.runner.RunWith;
++
++@RunWith(AndroidJUnit4.class)
++public class UserSaturationTintControllerTest {
++
++    @Test
++    public void initialValue_matchesChangeFromNeutral() {
++        for (int level : new int[]{0, 50, 100, 150, 200}) {
++            UserSaturationTintController restored = new UserSaturationTintController();
++            restored.setMatrix(level);
++
++            UserSaturationTintController changed = new UserSaturationTintController();
++            changed.setMatrix(100);
++            changed.setMatrix(level);
++
++            assertThat(restored.getMatrix()).usingTolerance(0.00001f)
++                    .containsExactly(changed.getMatrix()).inOrder();
++            assertThat(restored.getMatrix()[15]).isEqualTo(1f);
++        }
++    }
++
++    @Test
++    public void resetMatrix() {
++        UserSaturationTintController controller = new UserSaturationTintController();
++        controller.setMatrix(150);
++        controller.setMatrix(100);
++
++        float[] matrix = new float[16];
++        Matrix.setIdentityM(matrix, 0);
++        assertThat(controller.getMatrix()).usingTolerance(0.00001f)
++                .containsExactly(matrix).inOrder();
++    }
++}

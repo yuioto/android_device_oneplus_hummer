@@ -78,6 +78,15 @@ Check the source revisions and validation steps in
 stop handling, auto-brightness timing, Bluetooth LE Audio schemas
 and QTI Power HAL hint sessions.
 
+The YAAP `frameworks/base` series was verified on `7e35cbfbe9`. Patch
+[0001](patches/frameworks_base/0001-global-auto-brightness-debounce.patch)
+is shared with the AOSP device tree. Patch
+[0002](patches/frameworks_base/0002-restore-user-saturation.patch)
+requires YAAP's `UserSaturationTintController`. It preserves color inversion
+when the system restores a saved saturation level at startup. A clean
+YAAP checkout takes both patches. If 0001 is already present, apply only
+0002. Skip 0002 on platforms without this controller.
+
 3. On memory-limited hosts, the following optional patches stream Ninja and Android.mk output and let the Go runtime settings reach Soong. They affect host tools only. The example was tested with about 27 GiB RAM and disk-backed swap. Go's memory limit is a soft target. Keep headroom for the desktop, filesystem cache and other build processes.
 
 ```bash
