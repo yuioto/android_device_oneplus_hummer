@@ -88,6 +88,13 @@ is specific to the edify tests restored in YAAP recovery by `d70faf52`.
 Skip it if `tests/unit/ziputil_test.cpp` is absent or already includes
 `<otautil/ziputil.h>`. Run `ZipUtilTest.*` after updating that test.
 
+YAAP's recovery battery indicator also needs the
+[unit test health dependencies](patches/bootable_recovery/0003-recovery-unit-test-health.patch).
+Apply this patch only when `ScreenRecoveryUI::BattMonitorThreadLoop`
+is present and the test links `librecovery_ui` statically without
+`libbatterymonitor` and `libhealthloop`. Build `recovery_unit_test` and
+run the resource and ZIP suites after updating the recovery patches.
+
 YAAP reads the gauge again for lock screen charging information.
 The Oplus gauge reports milliamps, so [BoardConfigRom.mk](BoardConfigRom.mk)
 sets `TARGET_CHARGE_RATE_MULTIPLIER` to 1000. Use the

@@ -1,0 +1,24 @@
+From 6e9f7bc172969e209f3a758a282264c82678d958 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Fri, 1 Jan 2027 02:02:40 +0800
+Subject: [PATCH] recovery: Link battery monitor dependencies in
+ recovery_unit_test
+
+YAAP's ScreenRecoveryUI reads the battery state. The recovery UI
+shared library pulls in both health libraries, but the static copy
+in the unit test leaves BatteryMonitor and InitHealthdConfig
+unresolved. Declare both on the final test executable.
+
+Fixes: 1e2b71818641 ("recovery_ui: Add support for battery capacity status")
+Test: Replayed the arm64 link with each archive separately and
+      together. The missing symbol counts were 6, 1, 5 and 0.
+
+diff --git a/tests/Android.bp b/tests/Android.bp
+index f411a99c..c9f7f27d 100644
+--- a/tests/Android.bp
++++ b/tests/Android.bp
+@@ -123,2 +123,4 @@ cc_test {
+         "android.hardware.health-V5-ndk",
++        "libbatterymonitor",
++        "libhealthloop",
+         "libhealthshim",
