@@ -1,0 +1,120 @@
+From 5f6df6399305dd94b8648bf93e2f44c4f65e4f8f Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Thu, 31 Dec 2026 20:14:45 +0800
+Subject: [PATCH] YASP: detach recycled slider preferences before rebinding
+
+Settings uses the same view type for all five color adjustments. The
+Material slider keeps both listener lists across binds. Restoring the
+saturation row on a red balance holder can therefore write 100 into
+the red channel before the user touches the control. Later updates
+to the offscreen preference can still move the current row even if
+the slider's listener lists have been cleared.
+
+Release each association from both ends when a preference or a holder
+moves. Use the slider's keyed tag to identify the previous owner and
+leave unrelated listeners alone. Make a same-row bind idempotent and
+preserve a pending drag. Ignore a stop without a matching start and
+apply the button state after registering click handlers.
+
+Test: reproduce all 79 original classes for Settings-core shard 59
+      and compare the protected API with the updated class
+Test: exercise that class with host stand-ins, Material callbacks and
+      the five color preference definitions, including 20 ordered row
+      pairs and 10000 randomized rebinds, updates and gestures
+---
+ .../preferences/CustomSeekBarPreference.java  | 55 +++++++++++++++----
+ 1 file changed, 44 insertions(+), 11 deletions(-)
+
+diff --git a/src/com/yasp/settings/preferences/CustomSeekBarPreference.java b/src/com/yasp/settings/preferences/CustomSeekBarPreference.java
+index d575b36..07cd93f 100644
+--- a/src/com/yasp/settings/preferences/CustomSeekBarPreference.java
++++ b/src/com/yasp/settings/preferences/CustomSeekBarPreference.java
+@@ -149,16 +149,50 @@ public class CustomSeekBarPreference extends Preference implements Slider.OnChan
+     public CustomSeekBarPreference(Context context) {
+         this(context, null);
+     }
+
++    private void unbindSlider() {
++        mSlider.removeOnChangeListener(this);
++        mSlider.removeOnSliderTouchListener(this);
++        mSlider.setTag(R.id.slider, null);
++        setButtonListeners(null);
++        mSlider = null;
++        mValueTextView = null;
++        mResetImageView = null;
++        mMinusImageView = null;
++        mPlusImageView = null;
++        mTrackingTouch = false;
++    }
++
++    private void setButtonListeners(CustomSeekBarPreference listener) {
++        mResetImageView.setOnClickListener(listener);
++        mMinusImageView.setOnClickListener(listener);
++        mPlusImageView.setOnClickListener(listener);
++        mResetImageView.setOnLongClickListener(listener);
++        mMinusImageView.setOnLongClickListener(listener);
++        mPlusImageView.setOnLongClickListener(listener);
++    }
++
+     @Override
+     public void onBindViewHolder(PreferenceViewHolder holder) {
+         super.onBindViewHolder(holder);
+
+-        mSlider = (Slider) holder.findViewById(R.id.slider);
++        final Slider slider = (Slider) holder.findViewById(R.id.slider);
++        final boolean newBinding = mSlider != slider;
++        if (newBinding) {
++            // A recycled slider and its previous preference can both be reused.
++            if (mSlider != null) {
++                unbindSlider();
++            }
++            if (slider.getTag(R.id.slider) instanceof CustomSeekBarPreference previous) {
++                previous.unbindSlider();
++            }
++            mSlider = slider;
++            mSlider.setTag(R.id.slider, this);
++        }
+         mSlider.setValueTo(mMaxValue);
+         mSlider.setValueFrom(mMinValue);
+-        mSlider.setValue(mValue);
++        mSlider.setValue(mTrackingTouch && !mContinuousUpdates ? mTrackingValue : mValue);
+         mSlider.setEnabled(isEnabled());
+         mSlider.setLabelBehavior(LabelFormatter.LABEL_GONE);
+         mSlider.setTickVisible(false);
+         if (mInterval > 0) {
+@@ -207,18 +241,14 @@ public class CustomSeekBarPreference extends Preference implements Slider.OnChan
+         mResetImageView = (ImageView) holder.findViewById(R.id.reset);
+         mMinusImageView = (ImageView) holder.findViewById(R.id.minus);
+         mPlusImageView = (ImageView) holder.findViewById(R.id.plus);
+
++        if (newBinding) {
++            mSlider.addOnChangeListener(this);
++            mSlider.addOnSliderTouchListener(this);
++            setButtonListeners(this);
++        }
+         updateValueViews();
+-
+-        mSlider.addOnChangeListener(this);
+-        mSlider.addOnSliderTouchListener(this);
+-        mResetImageView.setOnClickListener(this);
+-        mMinusImageView.setOnClickListener(this);
+-        mPlusImageView.setOnClickListener(this);
+-        mResetImageView.setOnLongClickListener(this);
+-        mMinusImageView.setOnLongClickListener(this);
+-        mPlusImageView.setOnLongClickListener(this);
+     }
+
+     protected int getLimitedValue(int v) {
+         return v < mMinValue ? mMinValue : (v > mMaxValue ? mMaxValue : v);
+@@ -304,8 +334,11 @@ public class CustomSeekBarPreference extends Preference implements Slider.OnChan
+     }
+
+     @Override
+     public void onStopTrackingTouch(Slider slider) {
++        if (!mTrackingTouch) {
++            return;
++        }
+         mTrackingTouch = false;
+         if (!mContinuousUpdates)
+             onValueChange(mSlider, mTrackingValue, false);
+         notifyChanged();

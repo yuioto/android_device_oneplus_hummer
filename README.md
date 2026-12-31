@@ -69,6 +69,7 @@ git -C vendor/yaap apply "$patchdir"/vendor_yaap/*.patch
 git -C device/qcom/sepolicy_vndr/sm8750 apply "$patchdir"/device_qcom_sepolicy_vndr_sm8750/*.patch
 git -C frameworks/opt/net/wifi apply "$patchdir"/frameworks_opt_net_wifi/*.patch
 git -C frameworks/base apply "$patchdir"/frameworks_base/*.patch
+git -C packages/apps/Settings/YASP apply "$patchdir"/packages_apps_YASP/*.patch
 git -C hardware/interfaces apply "$patchdir"/hardware_interfaces/*.patch
 git -C vendor/qcom/opensource/power apply "$patchdir"/vendor_qcom_opensource_power/*.patch
 ```
@@ -86,6 +87,13 @@ requires YAAP's `UserSaturationTintController`. It preserves color inversion
 when the system restores a saved saturation level at startup. A clean
 YAAP checkout takes both patches. If 0001 is already present, apply only
 0002. Skip 0002 on platforms without this controller.
+
+The [YASP slider fix](patches/packages_apps_YASP/0001-rebind-color-sliders.patch)
+applies to the nested `packages/apps/Settings/YASP` repository at
+`25ce5d21ae`. It keeps recycled sliders from writing another preference.
+To check a build, set distinct RGB values, scroll between those controls,
+saturation and temperature, rotate the screen, then reopen Colors.
+Each adjustment should retain its own value.
 
 3. On memory-limited hosts, the following optional patches stream Ninja and Android.mk output and let the Go runtime settings reach Soong. They affect host tools only. The example was tested with about 27 GiB RAM and disk-backed swap. Go's memory limit is a soft target. Keep headroom for the desktop, filesystem cache and other build processes.
 
