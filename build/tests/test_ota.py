@@ -229,6 +229,23 @@ class PayloadTest(unittest.TestCase):
                     ota.check_project_id(self.root)
                 (self.root / name).write_text(inputs[name])
 
+    def test_thermal_engine_property(self):
+        contexts = self.root / "etc/selinux/vendor_property_contexts"
+        contexts.parent.mkdir(parents=True)
+        row = ("vendor.thermal-engine.completed "
+               "u:object_r:vendor_hummer_thermal_engine_prop:s0 exact bool\n")
+        contexts.write_text((ota.DEVICE / "sepolicy/vendor/property_contexts").read_text())
+        ota.check_thermal_engine(self.root)
+        contexts.write_text(row)
+        ota.check_thermal_engine(self.root)
+        for broken in ("# " + row, row + row, row.replace("exact", "prefix"),
+                       row.replace("bool", "string"),
+                       row.replace("vendor_hummer_thermal_engine_prop", "vendor_default_prop")):
+            with self.subTest(context=broken):
+                contexts.write_text(broken)
+                with self.assertRaisesRegex(ValueError, "Missing exact vendor property context"):
+                    ota.check_thermal_engine(self.root)
+
     def test_service_contexts(self):
         paths = {}
         for name in ("plat", "system_ext", "product", "vendor", "odm"):

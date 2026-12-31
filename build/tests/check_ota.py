@@ -454,6 +454,15 @@ def check_wifi(root):
             "Missing CNSS daemon")
 
 
+def check_thermal_engine(vendor):
+    key = "vendor.thermal-engine.completed"
+    contexts = vendor / "etc/selinux/vendor_property_contexts"
+    entries = [line.partition("#")[0].split() for line in contexts.read_text().splitlines()]
+    require([row[1:] for row in entries if row and row[0] == key] ==
+            [["u:object_r:vendor_hummer_thermal_engine_prop:s0", "exact", "bool"]],
+            f"Missing exact vendor property context for {key}")
+
+
 def check_project_id(root):
     key = "ro.separate.soft"
     owners = []
@@ -504,6 +513,7 @@ def check_filesystems(images, host, tmp):
     check_project_id(tmp)
     check_service_contexts(tmp)
     check_vendor.check(tmp, tmp / "system/system")
+    check_thermal_engine(tmp / "vendor")
     check_firmware(tmp / "vendor")
     check_wifi(tmp)
     check_ipa(tmp / "vendor")
