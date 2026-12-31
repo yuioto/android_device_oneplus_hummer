@@ -454,6 +454,16 @@ def check_wifi(root):
             "Missing CNSS daemon")
 
 
+def check_power_supply_labels(vendor):
+    policy = (vendor / "etc/selinux/vendor_sepolicy.cil").read_text()
+    entries = re.findall(r'(?m)^\s*\(genfscon sysfs "([^"]+)" \(u object_r (\w+) ', policy)
+    for topic, supply in (("gauge", "battery"), ("wired", "usb")):
+        path = f"/devices/platform/soc/soc:oplus,mms_{topic}/oplus_mms/{topic}/{supply}"
+        for suffix, label in (("", f"vendor_sysfs_{supply}_supply"), ("/wakeup", "sysfs_wakeup")):
+            require([kind for name, kind in entries if name == path + suffix] == [label],
+                    f"Wrong power supply label for {path}{suffix}")
+
+
 def check_thermal_engine(vendor):
     key = "vendor.thermal-engine.completed"
     contexts = vendor / "etc/selinux/vendor_property_contexts"
@@ -513,6 +523,7 @@ def check_filesystems(images, host, tmp):
     check_project_id(tmp)
     check_service_contexts(tmp)
     check_vendor.check(tmp, tmp / "system/system")
+    check_power_supply_labels(tmp / "vendor")
     check_thermal_engine(tmp / "vendor")
     check_firmware(tmp / "vendor")
     check_wifi(tmp)

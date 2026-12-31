@@ -229,6 +229,25 @@ class PayloadTest(unittest.TestCase):
                     ota.check_project_id(self.root)
                 (self.root / name).write_text(inputs[name])
 
+    def test_power_supply_labels(self):
+        policy = self.root / "etc/selinux/vendor_sepolicy.cil"
+        policy.parent.mkdir(parents=True)
+        lines = []
+        for row in (ota.DEVICE / "sepolicy/vendor/genfs_contexts").read_text().splitlines():
+            if row.startswith("genfscon sysfs ") and "/oplus_mms/" in row:
+                _, _, path, context = row.split()
+                label = context.split(":")[2]
+                lines.append(f'(genfscon sysfs "{path}" (u object_r {label} ((s0) (s0))))\n')
+        self.assertEqual(len(lines), 4)
+        policy.write_text("".join(lines))
+        ota.check_power_supply_labels(self.root)
+        for row in lines:
+            for replacement in ("", row + row, row.replace("object_r ", "object_r wrong_")):
+                with self.subTest(row=row, replacement=replacement):
+                    policy.write_text("".join(lines).replace(row, replacement))
+                    with self.assertRaisesRegex(ValueError, "Wrong power supply label"):
+                        ota.check_power_supply_labels(self.root)
+
     def test_thermal_engine_property(self):
         contexts = self.root / "etc/selinux/vendor_property_contexts"
         contexts.parent.mkdir(parents=True)
