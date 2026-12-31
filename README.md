@@ -64,6 +64,7 @@ This repository separates hardware enablement from ROM-specific glue using two s
 umask 022
 patchdir="$PWD/device/oneplus/hummer/patches"
 git -C hardware/qcom-caf/common apply "$patchdir"/hardware_qcom-caf_common/*.patch
+git -C system/core apply "$patchdir"/system_core/*.patch
 git -C system/sepolicy apply "$patchdir"/system_sepolicy/*.patch
 git -C vendor/yaap apply "$patchdir"/vendor_yaap/*.patch
 git -C device/qcom/sepolicy_vndr/sm8750 apply "$patchdir"/device_qcom_sepolicy_vndr_sm8750/*.patch
@@ -78,6 +79,22 @@ Check the source revisions and validation steps in
 [hardware notes](docs/hardware.md). The common patches cover Wi-Fi
 stop handling, auto-brightness timing, Bluetooth LE Audio schemas
 and QTI Power HAL hint sessions.
+
+YAAP reads the gauge again for lock screen charging information.
+The Oplus gauge reports milliamps, so [BoardConfigRom.mk](BoardConfigRom.mk)
+sets `TARGET_CHARGE_RATE_MULTIPLIER` to 1000. Use the
+[YAAP healthd patch](patches/system_core/0001-scale-gauge-current.patch)
+with `system/core` at `35122337d18c`. It keeps the charger’s
+`current_max` fallback in microamps. Skip the patch when upstream
+already scales only the battery reading. Keep both changes scoped to
+ROMs using this YAAP path. The separate AIDL current conversion in
+[HummerHealth.h](health/HummerHealth.h) still applies.
+
+Run `battery_monitor_test` on an Android test guest. For a simulated
+3 A charge at 4 V, expect 3000 mA on the lock screen and a calculated
+12 W. With the battery current node missing, a charger limit of
+1500000 µA should report 1500 mA. These fields describe the displayed
+estimate and do not set the charger's operating limits.
 
 The YAAP `frameworks/base` series was verified on `7e35cbfbe9`. Patch
 [0001](patches/frameworks_base/0001-global-auto-brightness-debounce.patch)
