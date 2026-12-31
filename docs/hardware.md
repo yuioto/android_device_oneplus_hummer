@@ -283,6 +283,17 @@ the Sun supply types and keep each wakeup subtree separate. Check both
 resolved paths when changing DT or switching charger drivers. The OTA
 test checks the four labels in the packaged vendor policy.
 
+Keep `charger_res_images_vendor` in the product when customizing the
+charging animation. Vendor Health uses the default warning icon if
+`animation.txt` omits `overheat` or cannot be parsed. The OTA check
+looks for that icon and any explicit override on the vendor image.
+The Android 17 default uses palette transparency. If minui still expands
+the palette without stripping the extra alpha byte, apply the
+[minui fix](../patches/bootable_recovery/0001-minui-keep-palette-rows-rgb.patch)
+under `bootable/recovery`. Check the normal animation at 54.9 °C and the
+warning icon at 55 °C with a simulated battery in a VM. Never heat a
+real battery for this test.
+
 On Android, check both the Thermal HAL and the vendor engine. When
 `sys.boot_completed` becomes 1, `init_thermal-engine-v2.rc` resets
 `vendor.thermal-engine.completed` to 0 and restarts the engine. Expect

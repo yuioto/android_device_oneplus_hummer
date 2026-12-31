@@ -454,6 +454,29 @@ def check_wifi(root):
             "Missing CNSS daemon")
 
 
+def check_charger_overheat(vendor):
+    resources = vendor / "etc/res"
+    desc = resources / "values/charger/animation.txt"
+    # Vendor healthd falls back to the default when the descriptor omits overheat or fails.
+    names = ["default/charger/battery_overheat"]
+    if desc.is_file():
+        overrides = re.findall(r"(?m)^[ \t]*overheat:[ \t]*(\S.*)$", desc.read_text())
+        if overrides:
+            names.append(overrides[-1])
+    for name in names:
+        image = Path(name + ".png")
+        require(not image.is_absolute() and ".." not in image.parts, "Invalid overheat icon path")
+        path = resources / "images" / image
+        require(path.is_file(), f"Missing charger overheat icon {image}")
+        png = path.read_bytes()
+        require(png.startswith(b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR") and b"IDAT" in png[33:-12] and
+                png.endswith(b"\0\0\0\0IEND\xae\x42\x60\x82") and all(struct.unpack_from(">II", png, 16)),
+                f"Invalid overheat PNG {image}")
+        depth, color = png[24:26]
+        require((color == 2 and depth == 8) or (color in (0, 3) and depth in (1, 2, 4, 8)),
+                f"Unsupported minui PNG format in {image}")
+
+
 def check_power_supply_labels(vendor):
     policy = (vendor / "etc/selinux/vendor_sepolicy.cil").read_text()
     entries = re.findall(r'(?m)^\s*\(genfscon sysfs "([^"]+)" \(u object_r (\w+) ', policy)
@@ -523,6 +546,7 @@ def check_filesystems(images, host, tmp):
     check_project_id(tmp)
     check_service_contexts(tmp)
     check_vendor.check(tmp, tmp / "system/system")
+    check_charger_overheat(tmp / "vendor")
     check_power_supply_labels(tmp / "vendor")
     check_thermal_engine(tmp / "vendor")
     check_firmware(tmp / "vendor")
