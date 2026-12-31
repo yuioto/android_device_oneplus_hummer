@@ -1,16 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 #include <aidl/android/hardware/health/BpHealth.h>
 #include <android-base/file.h>
-#include <health/utils.h>
 #include <linux/magic.h>
 #include <stdio.h>
 #include <sys/vfs.h>
 #include <unistd.h>
 
+#include "HummerBattery.h"
 #include "HummerHealth.h"
 
 using aidl::android::hardware::health::BatteryCapacityLevel;
 using aidl::android::hardware::health::BpHealth;
+using aidl::android::hardware::health::CreateHummerBatteryConfig;
 using aidl::android::hardware::health::HealthInfo;
 using aidl::android::hardware::health::HummerHealth;
 using aidl::android::hardware::health::IHealth;
@@ -30,8 +31,11 @@ int main() {
     REQUIRE(now.fd >= 0 && avg.fd >= 0 && level.fd >= 0 && full.fd >= 0);
     TemporaryFile present("/data/tmp"), capacity("/data/tmp"), estimate("/data/tmp");
     REQUIRE(present.fd >= 0 && capacity.fd >= 0 && estimate.fd >= 0);
-    auto config = std::make_unique<healthd_config>();
-    ::android::hardware::health::InitHealthdConfig(config.get());
+    auto config = CreateHummerBatteryConfig();
+    REQUIRE(config->batteryPresentPath == "/sys/class/power_supply/battery/present");
+    REQUIRE(config->batteryCapacityPath == "/sys/class/power_supply/battery/capacity");
+    REQUIRE(config->batteryCurrentNowPath == "/sys/class/power_supply/battery/current_now");
+    REQUIRE(config->batteryCurrentAvgPath.empty());
     config->batteryCurrentNowPath = android::String8(now.path);
     config->batteryCurrentAvgPath = android::String8(avg.path);
     config->batteryCapacityPath = android::String8(level.path);
@@ -39,17 +43,28 @@ int main() {
     config->batteryPresentPath = android::String8(present.path);
     config->batteryCapacityLevelPath = android::String8(capacity.path);
     config->batteryChargeTimeToFullNowPath = android::String8(estimate.path);
-    REQUIRE(android::base::WriteStringToFile("1\n", present.path));
+    REQUIRE(unlink(present.path) == 0 && unlink(now.path) == 0);
     REQUIRE(android::base::WriteStringToFile("Normal\n", capacity.path));
     REQUIRE(android::base::WriteStringToFile("0\n", estimate.path));
     REQUIRE(android::base::WriteStringToFile("120000\n", avg.path));
     REQUIRE(android::base::WriteStringToFile("52\n", level.path));
     REQUIRE(android::base::WriteStringToFile("6100000\n", full.path));
-    REQUIRE(android::base::WriteStringToFile("0\n", now.path));
     auto service = ndk::SharedRefBase::make<HummerHealth>("hummer-test", std::move(config));
     auto client = ndk::SharedRefBase::make<BpHealth>(service->asBinder());
     int version;
     REQUIRE(client->getInterfaceVersion(&version).isOk() && version == 5);
+
+    HealthInfo missing;
+    int32_t current;
+    REQUIRE(client->getHealthInfo(&missing).isOk() && !missing.batteryPresent);
+    REQUIRE(!client->getCurrentNowMicroamps(&current).isOk());
+    REQUIRE(android::base::WriteStringToFile("0\n", now.path));
+    REQUIRE(android::base::WriteStringToFile("1\n", present.path));
+    REQUIRE(client->update().isOk());
+    HealthInfo ready;
+    REQUIRE(client->getHealthInfo(&ready).isOk() && ready.batteryPresent && ready.batteryLevel == 52);
+    REQUIRE(client->getCurrentNowMicroamps(&current).isOk() && current == 0);
+    printf("PKR110_VM health late_gauge=1\n");
 
     int count = 0;
     for (int sample : {-32768, -6270, -333, -323, -1, 0, 1, 20, 300, 32767, -2147483, 2147483}) {

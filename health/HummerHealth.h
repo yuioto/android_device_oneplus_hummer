@@ -3,12 +3,26 @@
 
 #include <cstdint>
 #include <health-impl/Health.h>
+#include <health/utils.h>
 
 namespace aidl::android::hardware::health {
 
 class HummerHealth final : public Health {
   public:
     using Health::Health;
+
+    void OnInit(HalHealthLoop* loop, healthd_config* config) override {
+        Health::OnInit(loop, config);
+
+        // A missing gauge at startup puts BatteryMonitor in mains-only mode.
+        if (config->periodic_chores_interval_fast == -1 &&
+            config->periodic_chores_interval_slow == -1) {
+            healthd_config defaults;
+            ::android::hardware::health::InitHealthdConfig(&defaults);
+            config->periodic_chores_interval_fast = defaults.periodic_chores_interval_fast;
+            config->periodic_chores_interval_slow = defaults.periodic_chores_interval_slow;
+        }
+    }
 
     ndk::ScopedAStatus getCurrentNowMicroamps(int32_t* out) override {
         auto status = Health::getCurrentNowMicroamps(out);

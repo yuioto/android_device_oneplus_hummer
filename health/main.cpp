@@ -16,8 +16,8 @@
 
 #include <android-base/logging.h>
 #include <android/binder_interface_utils.h>
-#include <health/utils.h>
 
+#include "HummerBattery.h"
 #include "HummerHealth.h"
 
 #ifndef CHARGER_FORCE_NO_UI
@@ -28,6 +28,7 @@
 #include <health-impl/ChargerUtils.h>
 #endif
 
+using aidl::android::hardware::health::CreateHummerBatteryConfig;
 using aidl::android::hardware::health::HalHealthLoop;
 using aidl::android::hardware::health::HummerHealth;
 
@@ -44,9 +45,7 @@ int main(int argc, char** argv) {
     android::base::InitLogging(argv, android::base::KernelLogger);
 #endif
 
-    auto config = std::make_unique<healthd_config>();
-    ::android::hardware::health::InitHealthdConfig(config.get());
-    auto binder = ndk::SharedRefBase::make<HummerHealth>(gInstanceName, std::move(config));
+    auto binder = ndk::SharedRefBase::make<HummerHealth>(gInstanceName, CreateHummerBatteryConfig());
 
     if (argc >= 2 && argv[1] == gChargerArg) {
 #if !CHARGER_FORCE_NO_UI
