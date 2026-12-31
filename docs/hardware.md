@@ -234,6 +234,19 @@ Check the selected configuration and transition times in
 `dumpsys display`, including brief spikes and sustained changes in
 both directions. Longer delays can slow the response outdoors.
 
+The PKR110 Android 17 OTA specifies 4000 ms for brightening and
+8000 ms for darkening, with a 250 ms sensor period. Its product
+overlays leave those three defaults intact. These are framework
+resources. OEM processing and sensor reporting can affect the actual
+response.
+
+Hummer advertises Android's managed natural color mode (0). An empty
+mode list can hide the color controls in Settings. Check the active
+overlay, color inversion and user switching after changing this list.
+Before enabling boosted mode, check that switching to a user without
+a saved mode does not carry over the previous user's saturation.
+Vendor mode IDs require matching display support.
+
 ## Kernel and thermal choices
 
 The Android build must pick up [kernel_73.mk](../build/tasks/kernel_73.mk).
