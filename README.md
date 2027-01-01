@@ -64,6 +64,7 @@ This repository separates hardware enablement from ROM-specific glue using two s
 umask 022
 patchdir="$PWD/device/oneplus/hummer/patches"
 git -C hardware/qcom-caf/common apply "$patchdir"/hardware_qcom-caf_common/*.patch
+git -C hardware/qcom-caf/bootctrl apply "$patchdir"/hardware_qcom-caf_bootctrl/*.patch
 git -C bootable/recovery apply "$patchdir"/bootable_recovery/*.patch
 git -C system/core apply "$patchdir"/system_core/*.patch
 git -C system/sepolicy apply "$patchdir"/system_sepolicy/*.patch

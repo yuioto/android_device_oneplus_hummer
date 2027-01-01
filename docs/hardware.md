@@ -207,6 +207,22 @@ extension samples emulate effects and are unsuitable for this check.
   peak at smaller frame sizes. Recheck the block budget and the stock
   XML before changing these points for another firmware version.
 
+## Boot control and first-stage verification
+
+On kernels with UFS BSG and no SCSI generic nodes, check whether the
+Qualcomm boot HAL looks up a SCSI generic path before using BSG. If so,
+apply the [BSG transport patch](../patches/hardware_qcom-caf_bootctrl/0001-independent-ufs-bsg.patch)
+to `hardware/qcom-caf/bootctrl` and rebuild both the vendor and recovery
+services. Check the selected slot again after a real reboot. Switching
+from fastbootd to the recovery menu can keep the same running kernel.
+
+The AVB root chains to boot, dtbo and recovery as well as vbmeta_system
+and vbmeta_vendor. Keep the three raw devices in the first-stage fstab.
+The emmc entries create the slot-specific nodes without mounting them.
+The initial ramdisk needs the entries before ueventd starts. Test the
+packed vendor ramdisk with `build/tests/check_ota.py`. Entering recovery
+does not exercise normal first-stage mounts.
+
 ## Display policy
 
 The Hummer composer uses two Binder registries. It connects to

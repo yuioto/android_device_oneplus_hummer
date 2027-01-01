@@ -1,0 +1,60 @@
+From 920c6075d34e9c6b31d9a4b67a5d66b262005ced Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Fri, 1 Jan 2027 20:43:31 +0800
+Subject: [PATCH] gpt-utils: Avoid the SCSI generic lookup on UFS BSG builds
+
+The BSG transport in recovery-ufs-bsg.cpp discovers the controller itself and ignores the SG path. A kernel can expose the UFS controller without creating a scsi_generic directory for each boot LUN. Requiring that directory fails slot selection after the GPT has already been updated.
+
+Keep the XBL pair checks and the legacy SG path. Test both transports with missing nodes and transfer failures. On hummer, fastbootd can now select A and read back boot LUN 1 on an enforcing recovery.
+---
+ gpt-utils/gpt-utils.cpp | 19 ++++++++-----------
+ 1 file changed, 8 insertions(+), 11 deletions(-)
+
+diff --git a/gpt-utils/gpt-utils.cpp b/gpt-utils/gpt-utils.cpp
+index 55e4441..b4d2145 100644
+--- a/gpt-utils/gpt-utils.cpp
++++ b/gpt-utils/gpt-utils.cpp
+@@ -624,21 +624,16 @@ error:
+ //not be invoked for emmc targets and on UFS targets is only required
+ //to be invoked for XBL.
+ //
+-//The algorithm to do this is as follows:
+-//- Find the real block device(eg: /dev/block/sdb) that corresponds
+-//  to the /dev/block/bootdevice/by-name/xbl(bak) symlink
+-//
+-//- Once we have the block device 'node' name(sdb in the above example)
+-//  use this node to to locate the scsi generic device that represents
+-//  it by checking the file /sys/block/sdb/device/scsi_generic/sgY
+-//
+-//- Once we locate sgY we call the query ioctl on /dev/sgy to switch
+-//the boot lun to either LUNA or LUNB
++// Only the legacy SG transport needs the XBL device's scsi_generic node.
++// The BSG implementation of set_boot_lun discovers the UFS controller itself.
+ int gpt_utils_set_xbl_boot_partition(enum boot_chain chain)
+ {
+         struct stat st;
+-        ///sys/block/sdX/device/scsi_generic/
++#ifdef _BSG_FRAMEWORK_KERNEL_HEADERS
++        char *sg_dev_node = nullptr;
++#else
+         char sg_dev_node[PATH_MAX] = {0};
++#endif
+         uint8_t boot_lun_id = 0;
+         const char *boot_dev = NULL;
+
+@@ -682,6 +677,7 @@ int gpt_utils_set_xbl_boot_partition(enum boot_chain chain)
+         fprintf(stderr, "%s: setting %s lun as boot lun\n",
+                         __func__,
+                         boot_dev);
++#ifndef _BSG_FRAMEWORK_KERNEL_HEADERS
+         if (get_scsi_node_from_bootdevice(boot_dev,
+                                 sg_dev_node,
+                                 sizeof(sg_dev_node))) {
+@@ -689,6 +685,7 @@ int gpt_utils_set_xbl_boot_partition(enum boot_chain chain)
+                                 __func__);
+                 goto error;
+         }
++#endif
+         /* set boot lun using /dev/sg or /dev/ufs-bsg* */
+         if (set_boot_lun(sg_dev_node, boot_lun_id)) {
+                 fprintf(stderr, "%s: Failed to set xblbak as boot partition\n",
