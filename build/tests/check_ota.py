@@ -577,6 +577,22 @@ def check_filesystems(images, host, tmp):
     check_sun_boot(tmp / "vendor")
 
 
+def check_recovery_init(ramdisk, host):
+    def read_entry(name):
+        with subprocess.Popen([host / "lz4", "-dc", ramdisk], stdout=subprocess.PIPE) as lz4:
+            data = subprocess.check_output(["cpio", "-i", "--quiet", "--to-stdout", name],
+                                           stdin=lz4.stdout)
+            require(lz4.wait() == 0, "Invalid recovery ramdisk")
+            return data
+
+    init = read_entry("system/etc/init/hw/init.rc")
+    require(any(line.split() == [b"import", b"/init.recovery.${ro.hardware}.rc"]
+                for line in init.splitlines()), "Recovery does not import board init")
+    board = "init.recovery.qcom.rc"
+    require(read_entry(board) == (DEVICE / "recovery/root" / board).read_bytes(),
+            "Missing or stale recovery board init")
+
+
 def check_kernel(images, target, product, host, tmp):
     for part in ("boot", "init_boot", "recovery", "vendor_boot"):
         with images[part].open("rb") as src:
@@ -590,9 +606,10 @@ def check_kernel(images, target, product, host, tmp):
                     f"Invalid {part} v4 header")
             require((kernel > 0) == (part == "boot") and (ramdisk > 0) == (part != "boot"),
                     f"Unexpected contents in {part}")
-    for part in ("boot", "vendor_boot"):
+    for part in ("boot", "vendor_boot", "recovery"):
         subprocess.run([host / "unpack_bootimg", "--boot_img", images[part], "--out", tmp / part],
                        stdout=subprocess.DEVNULL, check=True)
+    check_recovery_init(tmp / "recovery/ramdisk", host)
     kernel = tmp / "boot/kernel"
     require(sha256(kernel) == sha256(target / "BOOT/kernel") == sha256(product / "kernel"),
             "Boot kernel mismatch")
