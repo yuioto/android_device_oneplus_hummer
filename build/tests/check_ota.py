@@ -547,10 +547,20 @@ def check_service_contexts(root):
     print(f"Verified {len(owners)} unique Binder service contexts")
 
 
+def check_ab_properties(root, partitions):
+    expected = ",".join(sorted(partitions))
+    for path, key in (("vendor/build.prop", "ro.vendor.build.ab_ota_partitions"),
+                      ("product/etc/build.prop", "ro.product.ab_ota_partitions")):
+        entries = (line.partition("=") for line in (root / path).read_text().splitlines())
+        values = [value for prop, sep, value in entries if sep and prop.strip() == key]
+        require(values == [expected], f"Missing, duplicate or inconsistent {key} in {path}")
+
+
 def check_filesystems(images, host, tmp):
     for name in ("system", "system_ext", "vendor", "odm", "product"):
         subprocess.run([host / "fsck.erofs", "--no-preserve", f"--extract={tmp / name}",
                         images[name]], check=True)
+    check_ab_properties(tmp, images)
     check_project_id(tmp)
     check_service_contexts(tmp)
     check_vendor.check(tmp, tmp / "system/system")

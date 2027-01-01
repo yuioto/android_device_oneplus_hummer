@@ -142,6 +142,29 @@ class PayloadTest(unittest.TestCase):
     def validate(self):
         return ota.validate_partitions(self.manifest, self.root, self.root / "radio")
 
+    def test_ab_properties_match_payload(self):
+        android, firmware = ota.expected_partitions()
+        normal = android | firmware
+        props = {"vendor/build.prop": "ro.vendor.build.ab_ota_partitions",
+                 "product/etc/build.prop": "ro.product.ab_ota_partitions"}
+        for names, other in ((normal, normal | {"abl"}), (normal | {"abl"}, normal)):
+            expected = ",".join(sorted(names))
+            for rel, key in props.items():
+                file = self.root / rel
+                file.parent.mkdir(parents=True, exist_ok=True)
+                file.write_text(f"{key}={expected}\n")
+            ota.check_ab_properties(self.root, names)
+            for rel, key in props.items():
+                file = self.root / rel
+                good = file.read_text()
+                for bad in ("", good * 2, good.replace(expected, ",".join(sorted(other))),
+                            good.replace(expected, ",".join(sorted(names, reverse=True)))):
+                    with self.subTest(rel=rel, count=len(names), value=bad):
+                        file.write_text(bad)
+                        with self.assertRaisesRegex(ValueError, key):
+                            ota.check_ab_properties(self.root, names)
+                        file.write_text(good)
+
     def test_membership(self):
         self.partitions()
         self.assertEqual(len(self.validate()), 7)
