@@ -25,6 +25,22 @@ class PayloadTest(unittest.TestCase):
         self.package = self.root / "update.zip"
         self.manifest = ota.DeltaArchiveManifest(block_size=4096)
 
+    def test_recovery_board_init(self):
+        board = (ota.DEVICE / "recovery/root/init.recovery.qcom.rc").read_bytes()
+        init = b"import /init.recovery.${ro.hardware}.rc\n"
+        self.assertTrue(board)
+        with patch.object(ota.subprocess, "Popen") as process, \
+                patch.object(ota.subprocess, "check_output") as read:
+            process.return_value.__enter__.return_value.wait.return_value = 0
+            read.side_effect = [init, board]
+            ota.check_recovery_init(self.root / "ramdisk", self.root)
+            self.assertEqual([c.args[0][-1] for c in read.call_args_list],
+                             ["system/etc/init/hw/init.rc", "init.recovery.qcom.rc"])
+            for root, rc in ((b"# " + init, board), (init, b""), (init, b"on init\n")):
+                with self.subTest(root=root, rc=rc), self.assertRaises(ValueError):
+                    read.side_effect = [root, rc]
+                    ota.check_recovery_init(self.root / "ramdisk", self.root)
+
     def test_target_files_selection(self):
         root = self.root / "obj/PACKAGING/target_files_intermediates"
         first = root / "aosp_hummer-target_files"
