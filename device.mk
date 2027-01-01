@@ -95,6 +95,9 @@ PRODUCT_PACKAGES += \
 $(call soong_config_set_bool,hardware_interfaces_bluetooth,use_vendor_le_audio_schemas,true)
 PRODUCT_PACKAGES += hfp_codec_capabilities_xml
 
+# QTI Composer registers display.qservice through /dev/vndbinder.
+PRODUCT_PACKAGES += vndservicemanager
+
 # Camera and display plug-ins.
 PRODUCT_PACKAGES += \
     android.hardware.graphics.common-V5-ndk.vendor \

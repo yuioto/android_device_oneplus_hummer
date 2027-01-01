@@ -17,6 +17,47 @@ class VendorTests(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name)
 
+    def test_composer_registries(self):
+        def put(file, data):
+            path = self.root / file
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(data)
+            return path
+
+        init = ("service vndservicemanager /vendor/bin/vndservicemanager /dev/vndbinder\n"
+                "    class core\n    user system\n")
+        rc = put("vendor/etc/init/vndservicemanager.rc", init)
+        vnd = "display.qservice u:object_r:vendor_qdisplay_service:s0\n"
+        legacy = put("vendor/etc/selinux/vndservice_contexts", vnd)
+        cwb = ("vendor.oplus.hardware.cwb.ICwbService/default "
+               "u:object_r:vendor_hal_vnddisplayconfig_service:s0\n")
+        aidl = put("vendor/etc/selinux/vendor_service_contexts", cwb)
+        xml = ('<manifest type="device"><hal format="aidl"><name>vendor.oplus.hardware.cwb</name>'
+               '<version>2</version><fqname>ICwbService/default</fqname></hal></manifest>')
+        manifest = put("odm/etc/vintf/manifest/cwb.xml", xml)
+        binary = vendor.Dynamic((), (), "")
+        objects = {"vendor/bin/vndservicemanager": binary,
+                   "vendor/bin/hw/vendor.qti.hardware.display.composer-service": binary,
+                   "vendor/lib64/libcwb_qcom_aidl.so": vendor.Dynamic(
+                       ("vendor.oplus.hardware.cwb-V2-ndk.so",), (), "")}
+        self.assertEqual(vendor.check_display(self.root, objects), "2")
+        for name in objects:
+            missing = objects.copy()
+            del missing[name]
+            with self.subTest(binary=name), self.assertRaisesRegex(ValueError, "missing"):
+                vendor.check_display(self.root, missing)
+        for path, bad in ((rc, init.replace("/dev/vndbinder", "/dev/binder")),
+                          (rc, init + "    disabled\n"), (rc, init + init),
+                          (legacy, ""), (legacy, vnd + vnd), (aidl, cwb + cwb),
+                          (aidl, cwb.replace("vendor_hal_vnddisplayconfig", "hal_oplus_aidl")),
+                          (manifest, xml.replace(">2<", ">1<"))):
+            with self.subTest(file=path.name, data=bad):
+                original = path.read_text()
+                path.write_text(bad)
+                with self.assertRaises(ValueError):
+                    vendor.check_display(self.root, objects)
+                path.write_text(original)
+
     def test_power_version_follows_provider(self):
         name = "vendor/bin/hw/android.hardware.power-service-qti"
         path = self.root / "vendor/etc/vintf/manifest/power.xml"

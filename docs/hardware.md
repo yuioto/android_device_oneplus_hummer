@@ -209,6 +209,19 @@ extension samples emulate effects and are unsuitable for this check.
 
 ## Display policy
 
+The Hummer composer uses two Binder registries. It connects to
+`display.qservice` through `/dev/vndbinder` before it registers its AIDL
+interfaces with the system service manager. Include the AOSP
+`vndservicemanager` package and its init file. A running composer process
+can still be waiting for the vendor registry.
+
+The same composer process registers OPlus CWB through
+`libcwb_qcom_aidl.so`. Assign this instance the protected SM8750
+display configuration label. The generic OPlus service domain cannot
+register it. Check the installed registry, labels and CWB version with
+`build/tests/check_vendor.py`. On the phone, verify composer registration
+and a working display separately.
+
 Hummer supplies 120 Hz default and peak rates. Android controls the
 minimum rate, content detection and touch timing. Check the final
 `vendor/build.prop` and any product overrides after each vendor update.

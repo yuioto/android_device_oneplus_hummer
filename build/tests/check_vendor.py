@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Validate the Hummer vendor namespace, audio, power, performance and sensor services."""
+"""Validate the Hummer vendor namespace, display, audio, power, performance and sensor services."""
 import argparse
 import os
 import posixpath
@@ -196,6 +196,35 @@ def provider_version(root, objects, service, instance):
     return linked[0]
 
 
+def check_display(root, objects):
+    registry = "vendor/bin/vndservicemanager"
+    composer = "vendor/bin/hw/vendor.qti.hardware.display.composer-service"
+    for binary in (registry, composer):
+        if binary not in objects:
+            raise ValueError(f"missing {binary}")
+
+    def records(name):
+        path = root / "vendor/etc" / name
+        if not path.is_file():
+            raise ValueError(f"missing {name}")
+        return [row for line in path.read_text().splitlines() if (row := line.partition("#")[0].split())]
+
+    rc = records("init/vndservicemanager.rc")
+    if (not rc or rc[0] != ["service", "vndservicemanager", "/" + registry, "/dev/vndbinder"]
+            or ["class", "core"] not in rc or ["user", "system"] not in rc
+            or any(row[0] in {"disabled", "oneshot", "service", "on"} for row in rc[1:])):
+        raise ValueError("unexpected vndservicemanager init definition")
+
+    cwb = "vendor.oplus.hardware.cwb.ICwbService/default"
+    for contexts, instance, label in (
+            ("vndservice_contexts", "display.qservice", "vendor_qdisplay_service"),
+            ("vendor_service_contexts", cwb, "vendor_hal_vnddisplayconfig_service")):
+        entries = [row[1:] for row in records("selinux/" + contexts) if row[0] == instance]
+        if entries != [[f"u:object_r:{label}:s0"]]:
+            raise ValueError(f"missing or incorrect service context for {instance}")
+    return provider_version(root, objects, "vendor/lib64/libcwb_qcom_aidl.so", cwb)
+
+
 def check_power(root, objects):
     return provider_version(root, objects, "vendor/bin/hw/android.hardware.power-service-qti",
                             "android.hardware.power.IPower/default")
@@ -262,6 +291,7 @@ def check(root, system):
     llndk = set((system / "etc/llndk.libraries.txt").read_text().split())
     objects = scan(root)
     check_dependencies(objects, llndk)
+    cwb = check_display(root, objects)
     count = check_audio(root, objects)
     power = check_power(root, objects)
     snap = check_snapdragon(root, objects)
@@ -269,7 +299,7 @@ def check(root, system):
     sensors = check_sensors(root, objects)
     print(f"Vendor namespace: {len(objects)} ARM64 ELF files, {count} audio entry points, "
           f"{len(AUDIO_SERVICES)} ODM audio declarations and labels, {sensors} sensor sub-HALs, "
-          f"IPower/default V{power}, ISnapdragonServices/default V{snap}")
+          f"ICwbService/default V{cwb}, IPower/default V{power}, ISnapdragonServices/default V{snap}")
 
 
 if __name__ == "__main__":
