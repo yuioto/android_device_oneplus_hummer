@@ -214,6 +214,18 @@ def check_avb(images, target, host, variant):
     print(f"Verified AVB descriptors and chain using embedded keys, flags={flags}")
 
 
+def check_first_stage_avb(table):
+    # libavb reads chained footers before ueventd creates the remaining nodes.
+    entries = [line.split("#", 1)[0].split() for line in table.splitlines()]
+    for name in ("boot", "dtbo", "recovery"):
+        node = "/dev/block/by-name/" + name
+        rows = [row for row in entries if row and row[0] == node]
+        require(len(rows) == 1 and len(rows[0]) == 5 and
+                rows[0][1:4] == ["/" + name, "emmc", "defaults"] and
+                {"first_stage_mount", "recoveryonly", "slotselect", "avb=" + name}
+                <= set(rows[0][4].split(",")), f"Missing first-stage AVB device {name}")
+
+
 def check_modules(images, product, host, tmp):
     dirs = {}
     for part in ("system_dlkm", "vendor_dlkm"):
@@ -227,8 +239,10 @@ def check_modules(images, product, host, tmp):
     require(len(fragments) == 1, "Expected one vendor ramdisk")
     with subprocess.Popen([host / "lz4", "-dc", fragments[0]], stdout=subprocess.PIPE) as lz4:
         subprocess.run(["cpio", "-id", "--no-absolute-filenames", "--no-preserve-owner",
-                        "--quiet", "lib/modules/*"], cwd=ramdisk, stdin=lz4.stdout, check=True)
+                        "--quiet", "lib/modules/*", "system/etc/fstab.qcom"],
+                       cwd=ramdisk, stdin=lz4.stdout, check=True)
         require(lz4.wait() == 0, "Invalid LZ4 ramdisk")
+    check_first_stage_avb((ramdisk / "system/etc/fstab.qcom").read_text())
     dirs["vendor_boot"] = ramdisk / "lib/modules"
     stage_kernel.validate_layout(dirs, stage_kernel.LAYOUT)
     for part, directory in dirs.items():

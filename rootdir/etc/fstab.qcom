@@ -22,6 +22,11 @@ system_dlkm                                             /system_dlkm           e
 odm                                                     /odm                   erofs   ro                                                                                             wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
 odm                                                     /odm                   ext4    ro,barrier=1,discard                                                                           wait,slotselect,avb=vbmeta_vendor,logical,first_stage_mount
 
+# First-stage AVB reads these chained footers before ueventd starts.
+/dev/block/by-name/boot                                 /boot                  emmc    defaults                                                                                       recoveryonly,slotselect,first_stage_mount,avb=boot
+/dev/block/by-name/dtbo                                 /dtbo                  emmc    defaults                                                                                       recoveryonly,slotselect,first_stage_mount,avb=dtbo
+/dev/block/by-name/recovery                             /recovery              emmc    defaults                                                                                       recoveryonly,slotselect,first_stage_mount,avb=recovery
+
 /dev/block/by-name/metadata                             /metadata              f2fs    noatime,nosuid,nodev,discard                                                                   wait,check,formattable,first_stage_mount
 /dev/block/by-name/oplusreserve2                        /mnt/vendor/oplusreserve ext4  nosuid,nodev,noatime,barrier=1                                                                 wait,check,nofail,first_stage_mount
 /dev/block/bootdevice/by-name/persist                   /mnt/vendor/persist    ext4    noatime,nosuid,nodev,barrier=1                                                                 wait
