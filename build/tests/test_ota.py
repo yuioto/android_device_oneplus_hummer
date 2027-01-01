@@ -262,6 +262,18 @@ class PayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Virtual A/B"):
             self.validate()
 
+    def test_first_stage_avb_devices(self):
+        table = (Path(__file__).resolve().parents[2] / "rootdir/etc/fstab.qcom").read_text()
+        ota.check_first_stage_avb(table)
+        for name in ("boot", "dtbo", "recovery"):
+            row = next(line for line in table.splitlines()
+                       if line.startswith("/dev/block/by-name/" + name + " "))
+            for replacement in ("", row.replace("slotselect,", ""), row.replace("emmc", "ext4"),
+                                row.replace("first_stage_mount,", ""),
+                                row.replace("avb=" + name, "avb=vbmeta")):
+                with self.subTest(name=name, row=replacement), self.assertRaisesRegex(ValueError, name):
+                    ota.check_first_stage_avb(table.replace(row, replacement))
+
     def test_avb_build_variant_and_digest(self):
         meta = self.root / "META"
         meta.mkdir()
