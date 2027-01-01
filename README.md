@@ -46,7 +46,7 @@ cd device/oneplus/hummer
 ./extract-files.py /path/to/stock_ota.zip
 ```
 
-When extracted with `proprietary-firmware.txt`, `extract-files.py` automatically generates SHA-1 checked `add-radio-file` rules and `AB_OTA_PARTITIONS` entries so generated OTA packages update firmware and OS atomically. `abl.img` is commented out by default because stock ColorOS 17 `abl.img` disables hardware fastboot on project `24811`.
+When extracted with `proprietary-firmware.txt`, `extract-files.py` automatically generates SHA-1 checked `add-radio-file` rules and `AB_OTA_PARTITIONS` entries so generated OTA packages update firmware and OS atomically. The default firmware list excludes `abl.img`. The [optional stock ABL](docs/stock-abl.md) setting is specific to PKR110 17.0.0.101 CN01 and requires separate verification.
 
 ## Branch architecture (cross-ROM reuse)
 

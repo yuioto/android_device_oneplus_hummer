@@ -8,14 +8,9 @@
 #
 # Baseline firmware: ColorOS 17 PKR110_17.0.0.101(CN01)
 #
-# NOTE on abl.img:
-#   Stock ColorOS 17 abl.img removes project 24811 from the hardware fastboot
-#   allowlist. Keep abl.img omitted here (or explicitly supply a fastboot-enabled
-#   abl.img if desired) so OTA updates never disable hardware bootloader access.
-#   Per-device calibration partitions (e.g. ocdt) are never included.
-#
+# Stock ABL is opt-in for a matching, authorized PKR110. See docs/stock-abl.md.
+# Keep it out of generated rules and never extract device-specific partitions.
 
-# abl.img;AB
 aop.img;AB
 aop_config.img;AB
 bluetooth.img;AB

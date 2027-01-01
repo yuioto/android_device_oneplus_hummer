@@ -211,3 +211,4 @@ SYSTEM_EXT_PRIVATE_SEPOLICY_DIRS += $(DEVICE_PATH)/sepolicy/private
 
 # Product-specific policy and board options live in the product branch.
 -include $(DEVICE_PATH)/BoardConfigRom.mk
+include $(DEVICE_PATH)/build/BoardConfigAbl.mk

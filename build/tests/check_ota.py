@@ -35,6 +35,7 @@ except ModuleNotFoundError as error:
     from update_metadata_pb2 import DeltaArchiveManifest
 
 HEADER = struct.Struct(">4sQQI")
+STOCK_ABL_SHA256 = "a20904c9969cf1adb4c8dd06acceff90f4d3ba249209914c273540d457146d26"
 
 
 def require(ok, message):
@@ -126,8 +127,12 @@ def payload_manifest(package, build):
     return manifest, offset
 
 
-def validate_partitions(manifest, target, radio_root):
+def validate_partitions(manifest, target, radio_root, *, include_stock_abl=False):
     android, radio = expected_partitions()
+    if include_stock_abl:
+        radio = radio | {"abl"}
+    else:
+        require(not (target / "RADIO/abl.img").exists(), "Unexpected OTA partition file: abl")
     names = unique((p.partition_name for p in manifest.partitions), "payload")
     ab = unique((target / "META/ab_partitions.txt").read_text().split(), "target files")
     require(names == android | radio, f"Unexpected OTA partition changes: {names ^ (android | radio)}")
@@ -141,6 +146,9 @@ def validate_partitions(manifest, target, radio_root):
         entry = part.new_partition_info
         require(entry.size > 0 and path.stat().st_size == entry.size and
                 sha256(path) == entry.hash, f"Target file mismatch for {name}")
+        if name == "abl":
+            require(entry.size == 278528 and entry.hash.hex() == STOCK_ABL_SHA256,
+                    "Expected stock PKR110 17.0.0.101 ABL")
         if name in radio:
             require(sha256(radio_root / path.name) == entry.hash, f"Firmware mismatch for {name}")
         images[name] = path
@@ -649,6 +657,8 @@ def main():
                         help="Unpacked target files for this package, overriding TARGET_PRODUCT")
     parser.add_argument("--readback", action="store_true",
                         help="Rebuild every image from payload.bin with AOSP ota_extractor")
+    parser.add_argument("--include-stock-abl", action="store_true",
+                        help="Require the matching PKR110 17.0.0.101 ABL in this full OTA")
     args = parser.parse_args()
     package = args.package.resolve()
     explicit = args.target_files.resolve() if args.target_files else None
@@ -658,7 +668,8 @@ def main():
     target = target_files_dir(product, os.environ.get("TARGET_PRODUCT"), explicit)
     props = fields((product / "system/build.prop").read_text())
     manifest, offset = payload_manifest(package, props)
-    images = validate_partitions(manifest, target, ANDROID / "vendor/oneplus/hummer/radio")
+    images = validate_partitions(manifest, target, ANDROID / "vendor/oneplus/hummer/radio",
+                                 include_stock_abl=args.include_stock_abl)
     with tempfile.TemporaryDirectory(dir=product.parent) as folder:
         check_kernel(images, target, product, HOST, Path(folder))
         check_avb(images, target, HOST, props["ro.build.type"])

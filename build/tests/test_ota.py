@@ -152,6 +152,55 @@ class PayloadTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Duplicate name"):
             self.validate()
 
+    def add_radio(self, name, data):
+        with (self.root / "META/ab_partitions.txt").open("a") as out:
+            out.write("\n" + name)
+        for folder in ("RADIO", "radio"):
+            (self.root / folder / (name + ".img")).write_bytes(data)
+        part = self.manifest.partitions.add(partition_name=name)
+        part.operations.add(type=0)
+        part.new_partition_info.size = len(data)
+        part.new_partition_info.hash = hashlib.sha256(data).digest()
+
+    def validate_stock_abl(self):
+        return ota.validate_partitions(self.manifest, self.root, self.root / "radio",
+                                       include_stock_abl=True)
+
+    def test_stock_abl_opt_in(self):
+        self.partitions()
+        with self.assertRaises(ValueError):
+            self.validate_stock_abl()
+        data = bytes(278528)
+        self.add_radio("abl", data)
+        with patch.object(ota, "STOCK_ABL_SHA256", hashlib.sha256(data).hexdigest()):
+            images = self.validate_stock_abl()
+            self.assertEqual(len(images), 8)
+            self.assertEqual(images["abl"], self.root / "RADIO/abl.img")
+            with self.assertRaises(ValueError):
+                self.validate()
+            self.add_radio("ocdt", bytes(4096))
+            with self.assertRaises(ValueError):
+                self.validate_stock_abl()
+
+    def test_stock_abl_hash_and_source(self):
+        self.partitions()
+        data = bytes(278528)
+        self.add_radio("abl", data)
+        with patch.object(ota, "STOCK_ABL_SHA256", "ff" * 32), self.assertRaises(ValueError):
+            self.validate_stock_abl()
+        (self.root / "radio/abl.img").write_bytes(b"x" * len(data))
+        with patch.object(ota, "STOCK_ABL_SHA256", hashlib.sha256(data).hexdigest()), \
+                self.assertRaises(ValueError):
+            self.validate_stock_abl()
+
+    def test_stock_abl_size(self):
+        self.partitions()
+        data = bytes(278528 - 4096)
+        self.add_radio("abl", data)
+        with patch.object(ota, "STOCK_ABL_SHA256", hashlib.sha256(data).hexdigest()), \
+                self.assertRaises(ValueError):
+            self.validate_stock_abl()
+
     def test_images_and_firmware(self):
         self.partitions()
         (self.root / "radio/dsp.img").write_bytes(bytes(4096))
