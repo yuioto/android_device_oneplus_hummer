@@ -48,3 +48,8 @@ vendor.oplus.hardware.transmessage.ITransMessage/default                       u
 vendor.oplus.hardware.urcc.IUrcc/default                                       u:object_r:hal_oplus_aidl_service:s0
 vendor.oplus.hardware.weaver.IWeaverExt/default                                u:object_r:hal_oplus_weaver_ext_service:s0
 vendor.oplus.hardware.wifi.IOplusWifiService/default                           u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.camera.aon.IAONService/default                           u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.sendextcamcmd.ISendExtCamCmdService/default              u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.commondcs.ICommonDcsAidlHalService/default               u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.nfc.IOplusNfc/default                                    u:object_r:hal_oplus_aidl_service:s0
+vendor.oplus.hardware.oplusSensor.ISensorFeature/default                       u:object_r:hal_oplus_aidl_service:s0

@@ -1,0 +1,7 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+
+# Alert Slider KeyHandler (UEventObserver listening to /devices/platform/soc/soc:tri_state_key)
+allow system_app self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;

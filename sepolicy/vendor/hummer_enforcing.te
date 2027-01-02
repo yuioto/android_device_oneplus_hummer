@@ -1,0 +1,52 @@
+#
+# SPDX-FileCopyrightText: 2026 The Yukire Project
+# SPDX-License-Identifier: Apache-2.0
+#
+# Verified SELinux Enforcing runtime rules for OnePlus Ace 5 Pro (PKR110 / hummer)
+# on ACK android18-7.3 + Android 17.
+#
+
+# PowerStats HAL (Oplus handlefactory + sysfs powercap/soc scan)
+allow hal_power_stats_default hal_oplus_aidl_service:service_manager { add find };
+allow hal_power_stats_default sysfs:dir r_dir_perms;
+
+# Camera HAL (Oplus AON/RFI/ExtCam services + charger IPC + calibration files)
+allow hal_camera_default hal_oplus_aidl_service:service_manager { add find };
+allow hal_camera_default hal_oplus_charger_service:service_manager find;
+allow hal_camera_default oplus_charger:binder call;
+allow hal_camera_default self:capability ipc_lock;
+allow hal_camera_default input_device:dir r_dir_perms;
+allow hal_camera_default mnt_vendor_file:dir search;
+allow hal_camera_default mnt_vendor_file:file r_file_perms;
+
+# Audio HAL (SIPA speaker PA calibration + battery supply)
+allow hal_audio_default mnt_vendor_file:file r_file_perms;
+allow hal_audio_default vendor_sysfs_battery_supply:dir search;
+allow hal_audio_default vendor_sysfs_battery_supply:file r_file_perms;
+
+# KeyMint / NFC / Perf / Location / ueventd
+allow hal_keymint_default secure_element_service:service_manager find;
+allow hal_keymint_default hal_oplus_aidl_service:service_manager find;
+allow hal_nfc_default hal_oplus_aidl_service:service_manager find;
+allow vendor_hal_perf_default hal_oplus_aidl_service:service_manager find;
+allow vendor_hal_perf_default system_server:file r_file_perms;
+allow vendor_location_xtra_daemon system_file:file { r_file_perms lock };
+allow ueventd vendor_persist_display_file:dir search;
+
+# Android 17 / Linux 7.3 netlink nlmsg xperm rules for Qualcomm data/IMS/offload daemons
+allow vendor_nicmd self:netlink_route_socket nlmsg;
+allowxperm vendor_nicmd self:netlink_route_socket nlmsg { 0x10-0x7a };
+allow vendor_nicmd self:netlink_xfrm_socket nlmsg;
+allowxperm vendor_nicmd self:netlink_xfrm_socket nlmsg { 0x10-0x2b };
+allow vendor_shsusrd self:netlink_route_socket nlmsg;
+allowxperm vendor_shsusrd self:netlink_route_socket nlmsg { 0x10-0x7a };
+allow vendor_cnd self:netlink_route_socket nlmsg;
+allowxperm vendor_cnd self:netlink_route_socket nlmsg { 0x10-0x7a };
+allow vendor_qms self:netlink_route_socket nlmsg;
+allowxperm vendor_qms self:netlink_route_socket nlmsg { 0x10-0x7a };
+allow vendor_ims_service self:netlink_route_socket nlmsg;
+allowxperm vendor_ims_service self:netlink_route_socket nlmsg { 0x10-0x7a };
+allow vendor_ims_service self:netlink_xfrm_socket nlmsg;
+allowxperm vendor_ims_service self:netlink_xfrm_socket nlmsg { 0x10-0x2b };
+allow vendor_ipacm self:netlink_route_socket nlmsg;
+allowxperm vendor_ipacm self:netlink_route_socket nlmsg { 0x10-0x7a };

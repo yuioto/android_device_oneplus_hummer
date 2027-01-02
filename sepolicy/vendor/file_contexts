@@ -74,3 +74,9 @@
 # ODM vendor init shell scripts
 /odm/bin/init\.oplus\..*\.sh                                    u:object_r:vendor_qti_init_shell_exec:s0
 /odm/bin/wlan_ko_insmod\.sh                                     u:object_r:vendor_qti_init_shell_exec:s0
+/dev/tcm_hbp0                                                   u:object_r:oplus_display_device:s0
+/dev/sec_dev                                                    u:object_r:oplus_charger_device:s0
+/dev/ufcs_dev                                                   u:object_r:oplus_charger_device:s0
+/dev/block/platform/soc/1d84000.ufshc/by-name/oplusdycnvbk      u:object_r:vendor_modem_efs_partition_device:s0
+/dev/block/platform/soc/1d84000.ufshc/by-name/oplusstanvbk_[ab] u:object_r:vendor_modem_efs_partition_device:s0
+/dev/block/platform/soc/1d84000.ufshc/by-name/mdm1oemnvbktmp    u:object_r:vendor_modem_efs_partition_device:s0
