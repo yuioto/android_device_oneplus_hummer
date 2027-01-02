@@ -35,8 +35,8 @@ ro.vendor.oplus.hdr.uniform=1
 ro.hardware.camera=oemlayer
 ro.camera.notify_nfc=1
 
-# Sensors (under-screen ALS / high-PWM RGB calibration)
-ro.vendor.oplus.sensor.high_pwm_rgb=true
+# Sensors (disable Oplus high-PWM RGB override so standard android.sensor.light is registered)
+ro.vendor.oplus.sensor.high_pwm_rgb=false
 ro.vendor.oplus.sensor.brl_receive=true
 ro.vendor.oplus.sensor.lb_algo=true
 ro.vendor.oplus.sensor.use_black_mode=true

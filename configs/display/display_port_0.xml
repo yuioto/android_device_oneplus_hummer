@@ -84,12 +84,12 @@
         <defaultRefreshRateInHbmSunlight>120</defaultRefreshRateInHbmSunlight>
     </refreshRate>
 
-    <screenBrightnessRampFastDecrease>0.6</screenBrightnessRampFastDecrease>
-    <screenBrightnessRampFastIncrease>0.6</screenBrightnessRampFastIncrease>
-    <screenBrightnessRampSlowDecrease>0.25</screenBrightnessRampSlowDecrease>
-    <screenBrightnessRampSlowIncrease>0.25</screenBrightnessRampSlowIncrease>
-    <screenBrightnessRampIncreaseMaxMillis>2000</screenBrightnessRampIncreaseMaxMillis>
-    <screenBrightnessRampDecreaseMaxMillis>2500</screenBrightnessRampDecreaseMaxMillis>
+    <screenBrightnessRampFastDecrease>0.06</screenBrightnessRampFastDecrease>
+    <screenBrightnessRampFastIncrease>0.06</screenBrightnessRampFastIncrease>
+    <screenBrightnessRampSlowDecrease>0.04</screenBrightnessRampSlowDecrease>
+    <screenBrightnessRampSlowIncrease>0.04</screenBrightnessRampSlowIncrease>
+    <screenBrightnessRampIncreaseMaxMillis>3000</screenBrightnessRampIncreaseMaxMillis>
+    <screenBrightnessRampDecreaseMaxMillis>3000</screenBrightnessRampDecreaseMaxMillis>
     <ambientLightHorizonLong>10000</ambientLightHorizonLong>
     <ambientLightHorizonShort>2000</ambientLightHorizonShort>
 </displayConfiguration>

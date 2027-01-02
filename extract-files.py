@@ -302,14 +302,7 @@ blob_fixups: blob_fixups_user_type = {
             'android.hardware.sensors-V2-ndk.so',
             'android.hardware.sensors-V3-ndk.so',
         ),
-    (
-        'odm/bin/hw/android.hardware.security.keymint-service.strongbox-nxp',
-        'odm/lib64/libjc_keymint3.nxp.so',
-    ): blob_fixup()
-        .replace_needed(
-            'android.hardware.security.keymint-V3-ndk.so',
-            'android.hardware.security.keymint-V4-ndk.so',
-        ),
+    # Keep stock keymint-V3-ndk.so for NXP StrongBox (V4-ndk breaks keystore2).
     (
         'vendor/lib64/camera/components/com.qti.node.dewarp.so',
         'vendor/lib64/hw/com.qti.chi.override.so',

@@ -10,7 +10,7 @@
     <!-- Center punch-hole cutout (1264x2780 native, screenhole 596,40:668,112) -->
     <string translatable="false" name="config_mainBuiltInDisplayCutout">M -38,0 L -38,140 L 38,140 L 38,0 Z</string>
     <string translatable="false" name="config_mainBuiltInDisplayCutoutRectApproximation">@string/config_mainBuiltInDisplayCutout</string>
-    <bool name="config_fillMainBuiltInDisplayCutout">true</bool>
+    <bool name="config_fillMainBuiltInDisplayCutout">false</bool>
 
     <!-- 120 Hz LTPO OLED panel (6.78" BOE X2) -->
     <integer name="config_defaultPeakRefreshRate">120</integer>
