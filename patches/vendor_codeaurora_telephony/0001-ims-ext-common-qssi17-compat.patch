@@ -1,0 +1,278 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: =?UTF-8?q?=E6=B6=BC=E5=AE=AE=E7=B5=90=E9=9F=B3?= <yuigpg@outlook.com>
+Date: Fri, 2 Jan 2027 07:40:00 +0800
+Subject: [PATCH] ims-ext-common: Add QSSI-17 compatibility APIs for SM8750 IMS
+
+ColorOS 17 (QSSI-17) org.codeaurora.ims expects three additional video
+call provider types and six helper/listener methods that are absent from
+the LA.QSSI.15 ims-ext-common baseline:
+
+- org.codeaurora.ims.VideoCallProviderBase
+- org.codeaurora.ims.internal.IVideoCallProvider
+- org.codeaurora.ims.internal.IVideoCallProviderListener
+- QtiCarrierConfigHelper.getIntArray(Context, int, String)
+- QtiImsExtUtils.{getIntArray,isVisualizedVoiceSupported,
+  isGlassesFree3DVideoSupported,isIntelligentCallingFeatureEnabled}
+- IQtiImsExtListener.{onIncomingRttVtUpgrade,
+  onSetGlassesFree3dVideoCapabilityResponse}
+
+Adding these backwards-compatible APIs eliminates NoClassDefFoundError
+and NoSuchMethodError during outgoing VoLTE/VoNR call setup on PKR110.
+---
+ .../org/codeaurora/ims/QtiImsExtListenerBaseImpl.java |  8 ++
+ .../src/org/codeaurora/ims/VideoCallProviderBase.java | 99 +++++++++++++++++++
+ .../codeaurora/ims/internal/IQtiImsExtListener.aidl   |  4 +
+ .../codeaurora/ims/internal/IVideoCallProvider.aidl   | 22 +++++
+ .../ims/internal/IVideoCallProviderListener.aidl      | 18 ++++
+ .../codeaurora/ims/utils/QtiCarrierConfigHelper.java  | 14 +++
+ .../src/org/codeaurora/ims/utils/QtiImsExtUtils.java  | 17 ++++
+ 7 files changed, 182 insertions(+)
+ create mode 100644 ims/ims-ext-common/src/org/codeaurora/ims/VideoCallProviderBase.java
+ create mode 100644 ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProvider.aidl
+ create mode 100644 ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProviderListener.aidl
+
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/QtiImsExtListenerBaseImpl.java b/ims/ims-ext-common/src/org/codeaurora/ims/QtiImsExtListenerBaseImpl.java
+index e0507fa..32b4679 100644
+--- a/ims/ims-ext-common/src/org/codeaurora/ims/QtiImsExtListenerBaseImpl.java
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/QtiImsExtListenerBaseImpl.java
+@@ -122,5 +122,13 @@ public class QtiImsExtListenerBaseImpl extends IQtiImsExtListener.Stub {
+     @Override
+     public void handleSendVosActionInfoResponse(int phoneId, int result) {
+     }
++
++    @Override
++    public void onIncomingRttVtUpgrade() {
++    }
++
++    @Override
++    public void onSetGlassesFree3dVideoCapabilityResponse(int phoneId, int status) {
++    }
+ }
+ 
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/VideoCallProviderBase.java b/ims/ims-ext-common/src/org/codeaurora/ims/VideoCallProviderBase.java
+new file mode 100644
+index 0000000..c5d91be
+--- /dev/null
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/VideoCallProviderBase.java
+@@ -0,0 +1,99 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Yukire Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.codeaurora.ims;
++
++import android.content.Context;
++import android.os.RemoteException;
++import android.view.Surface;
++import org.codeaurora.ims.internal.IVideoCallProvider;
++import org.codeaurora.ims.internal.IVideoCallProviderListener;
++import org.codeaurora.ims.utils.QtiImsExtUtils;
++
++import java.util.concurrent.Executor;
++
++public abstract class VideoCallProviderBase {
++    public final class VideoCallProviderBinder extends IVideoCallProvider.Stub {
++        @Override
++        public void setListener(IVideoCallProviderListener listener) throws RemoteException {
++            QtiImsExtUtils.executeMethodAsync(() ->
++                    VideoCallProviderBase.this.onSetListener(listener),
++                    "setListener", mExecutor,
++                    QtiImsExtUtils.MODIFY_PHONE_STATE, mContext);
++        }
++
++        @Override
++        public void removeListener(IVideoCallProviderListener listener) throws RemoteException {
++            QtiImsExtUtils.executeMethodAsync(() ->
++                    VideoCallProviderBase.this.onRemoveListener(listener),
++                    "removeListener", mExecutor,
++                    QtiImsExtUtils.MODIFY_PHONE_STATE, mContext);
++        }
++
++        @Override
++        public void setCamera(String cameraId) throws RemoteException {
++            QtiImsExtUtils.executeMethodAsync(() ->
++                    VideoCallProviderBase.this.onSetCamera(cameraId),
++                    "setCamera", mExecutor,
++                    QtiImsExtUtils.MODIFY_PHONE_STATE, mContext);
++        }
++
++        @Override
++        public void setPreviewSurface(Surface surface) throws RemoteException {
++            QtiImsExtUtils.executeMethodAsync(() ->
++                    VideoCallProviderBase.this.onSetPreviewSurface(surface),
++                    "setPreviewSurface", mExecutor,
++                    QtiImsExtUtils.MODIFY_PHONE_STATE, mContext);
++        }
++
++        @Override
++        public void setDisplaySurface(Surface surface) throws RemoteException {
++            QtiImsExtUtils.executeMethodAsync(() ->
++                    VideoCallProviderBase.this.onSetDisplaySurface(surface),
++                    "setDisplaySurface", mExecutor,
++                    QtiImsExtUtils.MODIFY_PHONE_STATE, mContext);
++        }
++
++        @Override
++        public void requestCameraCapabilities() throws RemoteException {
++            QtiImsExtUtils.executeMethodAsync(() ->
++                    VideoCallProviderBase.this.onRequestCameraCapabilities(),
++                    "requestCameraCapabilities", mExecutor,
++                    QtiImsExtUtils.MODIFY_PHONE_STATE, mContext);
++        }
++    }
++
++    private IVideoCallProvider mBinder;
++    private Executor mExecutor;
++    private Context mContext;
++
++    public IVideoCallProvider getBinder() {
++        if (mBinder == null) {
++            mBinder = new VideoCallProviderBinder();
++        }
++        return mBinder;
++    }
++
++    public VideoCallProviderBase(Executor executor, Context context) {
++        mExecutor = executor;
++        mContext = context;
++    }
++
++    protected void onSetListener(IVideoCallProviderListener listener) {
++    }
++
++    protected void onRemoveListener(IVideoCallProviderListener listener) {
++    }
++
++    protected void onSetCamera(String cameraId) {
++    }
++
++    protected void onSetPreviewSurface(Surface surface) {
++    }
++
++    protected void onSetDisplaySurface(Surface surface) {
++    }
++
++    protected void onRequestCameraCapabilities() {
++    }
++}
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/internal/IQtiImsExtListener.aidl b/ims/ims-ext-common/src/org/codeaurora/ims/internal/IQtiImsExtListener.aidl
+index 55f7359..0911dda 100644
+--- a/ims/ims-ext-common/src/org/codeaurora/ims/internal/IQtiImsExtListener.aidl
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/internal/IQtiImsExtListener.aidl
+@@ -229,4 +229,8 @@ oneway interface IQtiImsExtListener {
+      * @return void.
+      */
+     void handleSendVosActionInfoResponse(int phoneId, int result);
++
++    void onIncomingRttVtUpgrade();
++
++    void onSetGlassesFree3dVideoCapabilityResponse(int phoneId, int status);
+ }
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProvider.aidl b/ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProvider.aidl
+new file mode 100644
+index 0000000..47be48b
+--- /dev/null
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProvider.aidl
+@@ -0,0 +1,22 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Yukire Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.codeaurora.ims.internal;
++
++import android.view.Surface;
++import org.codeaurora.ims.internal.IVideoCallProviderListener;
++
++/**
++ * Interface for video call provider control.
++ * {@hide}
++ */
++interface IVideoCallProvider {
++    void setListener(IVideoCallProviderListener listener);
++    void removeListener(IVideoCallProviderListener listener);
++    void setCamera(String cameraId);
++    void setPreviewSurface(in Surface surface);
++    void setDisplaySurface(in Surface surface);
++    void requestCameraCapabilities();
++}
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProviderListener.aidl b/ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProviderListener.aidl
+new file mode 100644
+index 0000000..65d85b8
+--- /dev/null
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/internal/IVideoCallProviderListener.aidl
+@@ -0,0 +1,18 @@
++/*
++ * SPDX-FileCopyrightText: 2026 The Yukire Project
++ * SPDX-License-Identifier: Apache-2.0
++ */
++
++package org.codeaurora.ims.internal;
++
++import android.telecom.VideoProfile;
++
++/**
++ * Listener interface for video call provider callbacks.
++ * {@hide}
++ */
++oneway interface IVideoCallProviderListener {
++    void changeCameraCapabilities(in VideoProfile.CameraCapabilities cameraCapabilities);
++    void changePeerDimensions(int width, int height);
++    void handleCallSessionEvent(int event);
++}
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiCarrierConfigHelper.java b/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiCarrierConfigHelper.java
+index 8e6e361..0f2fccf 100644
+--- a/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiCarrierConfigHelper.java
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiCarrierConfigHelper.java
+@@ -258,6 +258,20 @@ public class QtiCarrierConfigHelper {
+         return null;
+     }
+ 
++    public int[] getIntArray(Context context, int phoneId, String key) {
++        if (!isValidPhoneId(phoneId)) {
++            Log.d(TAG, "Invalid phone ID: " + phoneId);
++            return null;
++        }
++        sanityCheckConfigsLoaded(context, phoneId);
++        PersistableBundle pb = mConfigsMap.get(phoneId);
++        if (pb != null) {
++            return pb.getIntArray(key);
++        }
++        Log.d(TAG, "WARNING, no carrier configs on phone Id: " + phoneId);
++        return null;
++    }
++
+     private static void logd(String tag, String msg) {
+         if (DEBUG) {
+             android.util.Log.d(TAG, tag + DELIMITER + msg);
+diff --git a/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiImsExtUtils.java b/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiImsExtUtils.java
+index 16ae187..39c1495 100644
+--- a/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiImsExtUtils.java
++++ b/ims/ims-ext-common/src/org/codeaurora/ims/utils/QtiImsExtUtils.java
+@@ -914,6 +914,23 @@ public class QtiImsExtUtils {
+                 QtiCarrierConfigs.KEY_CARRIER_VIDEO_ONLINE_SERVICE_SUPPORTED);
+     }
+ 
++    public static int[] getIntArray(int phoneId, Context context, String carrierConfig) {
++        return QtiCarrierConfigHelper.getInstance().getIntArray(context, phoneId,
++                carrierConfig);
++    }
++
++    public static boolean isVisualizedVoiceSupported(int phoneId, Context context) {
++        return false;
++    }
++
++    public static boolean isGlassesFree3DVideoSupported(int phoneId, Context context) {
++        return false;
++    }
++
++    public static boolean isIntelligentCallingFeatureEnabled(ContentResolver cr, int phoneId) {
++        return false;
++    }
++
+     public static void executeMethodAsync(Runnable r, String errorLogName,
+             Executor executor, String permission, Context context) throws RemoteException {
+         if (MODIFY_PHONE_STATE.equals(permission)) {
+-- 
+2.47.0
