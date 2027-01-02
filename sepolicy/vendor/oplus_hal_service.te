@@ -23,3 +23,7 @@ allow oplus_hal_service vendor_oplus_persist_file:dir r_dir_perms;
 allow oplus_hal_service vendor_oplus_persist_file:file r_file_perms;
 get_prop(oplus_hal_service, vendor_oplus_display_prop)
 get_prop(oplus_hal_service, vendor_oplus_sensor_prop)
+vndbinder_use(oplus_hal_service)
+allow oplus_hal_service default_android_vndservice:service_manager { add find };
+allow oplus_hal_service vendor_dmabuf_qseecom_ta_heap_device:chr_file { read open ioctl };
+allow oplus_hal_service vendor_data_file:file { open read write append getattr setattr };

@@ -22,3 +22,7 @@ allow hal_fingerprint_default ion_device:chr_file r_file_perms;
 allow hal_fingerprint_default dmabuf_system_heap_device:chr_file r_file_perms;
 set_prop(hal_fingerprint_default, vendor_oplus_fingerprint_prop)
 get_prop(hal_fingerprint_default, vendor_oplus_display_prop)
+allow hal_fingerprint_default vendor_dmabuf_qseecom_heap_device:chr_file { read open ioctl };
+allow hal_fingerprint_default vendor_dmabuf_qseecom_ta_heap_device:chr_file { read open ioctl };
+allow hal_fingerprint_default fwk_stats_service:service_manager find;
+allow hal_fingerprint_default hal_oplus_aidl_service:service_manager find;

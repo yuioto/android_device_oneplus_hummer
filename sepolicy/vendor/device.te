@@ -9,3 +9,4 @@ type vibrator_device, dev_type;
 type fingerprint_device, dev_type;
 type oplus_ir_device, dev_type;
 type oplus_display_device, dev_type;
+type oplus_charger_device, dev_type;

@@ -22,3 +22,7 @@ allow oplus_charger mnt_vendor_file:dir search;
 allow oplus_charger vendor_oplus_persist_file:dir r_dir_perms;
 allow oplus_charger vendor_oplus_persist_file:file r_file_perms;
 set_prop(oplus_charger, vendor_oplus_charger_prop)
+allow oplus_charger oplus_charger_device:chr_file rw_file_perms;
+allow oplus_charger sysfs:file r_file_perms;
+allow oplus_charger proc:file r_file_perms;
+allow oplus_charger self:netlink_kobject_uevent_socket create_socket_perms_no_ioctl;

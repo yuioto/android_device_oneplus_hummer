@@ -8,6 +8,11 @@
 # This file is installed to /vendor/etc/init/init.hummer.rc so init auto-loads it on boot.
 #
 
+on init
+    # Provide slot-agnostic oplusstanvbk symlink for rmt_storage RF calibration backup
+    wait /dev/block/platform/soc/${ro.boot.bootdevice}
+    symlink /dev/block/platform/soc/${ro.boot.bootdevice}/by-name/oplusstanvbk${ro.boot.slot_suffix} /dev/block/platform/soc/${ro.boot.bootdevice}/by-name/oplusstanvbk
+
 on boot
     # Awinic RichTap LRA haptic motor
     chown system system /dev/awinic_haptic
