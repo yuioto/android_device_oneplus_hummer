@@ -1,0 +1,12 @@
+//
+// SPDX-FileCopyrightText: 2026 The Yukire Project
+// SPDX-License-Identifier: Apache-2.0
+//
+
+cc_binary {
+    name: "qtiaudiohalvendorextn",
+    system_ext_specific: true,
+    srcs: ["qtiaudiohalvendorextn.c"],
+    shared_libs: ["libbinder_ndk"],
+    init_rc: ["qtiaudiohalvendorextn.rc"],
+}
