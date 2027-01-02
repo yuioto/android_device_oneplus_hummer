@@ -7,8 +7,9 @@
 $(call inherit-product, $(SRC_TARGET_DIR)/product/core_64_bit_only.mk)
 $(call inherit-product, $(SRC_TARGET_DIR)/product/full_base_telephony.mk)
 
-# Inherit device configuration
+# Inherit device configuration and QTI IMS capability declarations
 $(call inherit-product, device/oneplus/hummer/device.mk)
+$(call inherit-product, device/oneplus/hummer/ims.mk)
 
 # Inherit common YAAP configuration
 $(call inherit-product, vendor/yaap/config/common_full_phone.mk)
@@ -27,9 +28,15 @@ TARGET_VENDOR_DEVICE_NAME := PKR110
 TARGET_ENABLE_BLUR := true
 TARGET_SUPPORTS_64_BIT_APPS := true
 
-# YAAP About screen maintainer / kernel developer overlay
+# YAAP About screen, Aperture camera, QTI IMS binding, and AIDL audio vendor extension
 PRODUCT_PACKAGES += \
-    SettingsResHummer
+    ApertureOverlayHummer \
+    SettingsResHummer \
+    TelephonyResHummer \
+    qtiaudiohalvendorextn
+
+PRODUCT_SYSTEM_EXT_PROPERTIES += \
+    ro.audio.ihaladaptervendorextension_enabled=true
 
 # Stock ColorOS 17 (PKR110_17.0.0.101 CN01) fingerprint alignment
 PRODUCT_BUILD_PROP_OVERRIDES += \

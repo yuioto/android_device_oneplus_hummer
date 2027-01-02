@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 The Yukire Project
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources>
+    <bool name="config_enableAuxCameras">false</bool>
+    <string-array name="config_logicalZoomRatios">
+        <item>0</item> <item>0.6</item> <item>0.6</item>
+        <item>0</item> <item>2.0</item> <item>2.0</item>
+    </string-array>
+    <bool name="enable_oplus_video_stabilization">true</bool>
+    <bool name="needs_oplus_video_hdr_fix">true</bool>
+</resources>
